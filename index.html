@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Бура Онлайн — Карточная игра 31</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- LOBBY SCREEN -->
+    <section id="lobby-screen" class="screen active">
+      <div class="lobby-container">
+        <header class="lobby-header">
+          <div class="brand">
+            <div class="brand-suits" aria-hidden="true">
+              <span class="suit-black">♠</span>
+              <span class="suit-red">♥</span>
+              <span class="suit-red">♦</span>
+              <span class="suit-black">♣</span>
+            </div>
+            <div>
+              <h1>БУРА ОНЛАЙН</h1>
+              <p class="subtitle">Классическая карточная игра «Тридцать одно»</p>
+            </div>
+          </div>
+          <div class="header-meta">
+            <span id="connection-badge" class="badge badge-connecting">Подключение…</span>
+            <span id="online-count" class="badge badge-online">Онлайн: 1</span>
+            <button id="btn-rules-lobby" class="btn btn-ghost btn-sm" type="button">Правила</button>
+          </div>
+        </header>
+
+        <div class="lobby-grid">
+          <!-- Left: Player & Play Controls -->
+          <div class="panel">
+            <h2>Начать игру</h2>
+
+            <div class="form-group">
+              <label for="player-name">Ваше имя</label>
+              <input id="player-name" type="text" maxlength="20" placeholder="Введите имя…" />
+            </div>
+
+            <div class="settings-row">
+              <div class="form-group">
+                <label for="target-wins">Матч до побед</label>
+                <select id="target-wins">
+                  <option value="1">1 партия (быстрая)</option>
+                  <option value="3" selected>До 3 побед (классика)</option>
+                  <option value="5">До 5 побед</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="show-score">Подсчёт очков</label>
+                <select id="show-score">
+                  <option value="true" selected>Показывать свои очки</option>
+                  <option value="false">По памяти (хардкор)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="primary-actions">
+              <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
+                🤖 Играть с Ботом
+              </button>
+              <button id="btn-quick-play" class="btn btn-primary btn-lg" type="button">
+                ⚡ Быстрая игра онлайн
+              </button>
+            </div>
+
+            <div class="divider"><span>или с другом</span></div>
+
+            <div class="room-create-row">
+              <label class="checkbox-label">
+                <input id="room-public" type="checkbox" checked />
+                <span>Открытый стол (виден в списке)</span>
+              </label>
+              <button id="btn-create-room" class="btn btn-secondary" type="button">
+                + Создать комнату
+              </button>
+            </div>
+
+            <div class="join-code-row">
+              <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
+              <button id="btn-join-code" class="btn btn-secondary" type="button">Войти</button>
+            </div>
+          </div>
+
+          <!-- Right: Open Public Rooms -->
+          <div class="panel">
+            <div class="panel-header-row">
+              <h2>Открытые столы</h2>
+              <button id="btn-refresh-rooms" class="btn btn-ghost btn-sm" type="button">Обновить</button>
+            </div>
+            <div id="rooms-list" class="rooms-list">
+              <div class="empty-state">
+                Открытых столов пока нет. Создайте свой или нажмите «Быстрая игра онлайн»!
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="game-screen" class="screen">
+      <header class="game-topbar">
+        <div class="topbar-left">
+          <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← В лобби</button>
+          <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку-приглашение">
+            Стол: <strong id="room-code-display">-----</strong> 📋
+          </button>
+        </div>
+
+        <div class="topbar-center">
+          <div class="match-score-pill">
+            <span id="score-my-name">Вы</span>
+            <strong id="score-my-wins">0</strong>
+            <span class="score-sep">:</span>
+            <strong id="score-opp-wins">0</strong>
+            <span id="score-opp-name">Соперник</span>
+            <span id="score-target" class="score-target">(до 3)</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-sound" class="btn btn-ghost btn-sm" type="button" title="Звук">🔊</button>
+          <button id="btn-rules-game" class="btn btn-ghost btn-sm" type="button">Правила</button>
+        </div>
+      </header>
+
+      <main class="table-layout">
+        <!-- Main Felt Table -->
+        <div class="felt-table">
+          <!-- Waiting overlay when no opponent yet -->
+          <div id="waiting-overlay" class="waiting-overlay hidden">
+            <div class="waiting-card">
+              <div class="spinner"></div>
+              <h3>Ожидание соперника…</h3>
+              <p>Поделитесь кодом комнаты или ссылкой с другом:</p>
+              <div class="waiting-code-box">
+                <span id="waiting-code-text">-----</span>
+                <button id="btn-waiting-copy" class="btn btn-gold btn-sm" type="button">Скопировать ссылку</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Opponent Zone -->
+          <div class="player-zone opponent-zone">
+            <div class="player-info">
+              <div class="avatar" id="opp-avatar">👤</div>
+              <div>
+                <div class="player-name-row">
+                  <span id="opp-name">Соперник</span>
+                  <span id="opp-turn-tag" class="turn-tag hidden">Ходит</span>
+                </div>
+                <div class="player-stats">
+                  Взятки: <strong id="opp-tricks-count">0</strong> карт
+                  <span id="opp-score-wrap" class="hidden"> • Очки: <strong id="opp-score">0</strong></span>
+                </div>
+              </div>
+            </div>
+            <div id="opponent-hand" class="hand opponent-hand"></div>
+          </div>
+
+          <!-- Center Play Zone -->
+          <div class="center-zone">
+            <!-- Deck & Trump -->
+            <div class="deck-area">
+              <div class="deck-stack" id="deck-stack">
+                <div id="trump-card-slot" class="trump-card-slot"></div>
+                <div id="deck-back" class="card-back deck-back">
+                  <span id="deck-count" class="deck-count">30</span>
+                </div>
+              </div>
+              <div class="trump-label">
+                Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
+              </div>
+            </div>
+
+            <!-- Trick / Table Cards -->
+            <div class="trick-area">
+              <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
+              <div id="table-cards" class="table-cards"></div>
+              <div id="trick-outcome" class="trick-outcome hidden"></div>
+            </div>
+          </div>
+
+          <!-- Player Zone -->
+          <div class="player-zone my-zone">
+            <div class="action-bar" id="action-bar">
+              <button id="btn-attack" class="btn btn-primary hidden" type="button" disabled>Пойти</button>
+              <button id="btn-beat" class="btn btn-success hidden" type="button" disabled>Побить</button>
+              <button id="btn-discard" class="btn btn-danger hidden" type="button" disabled>Скинуть</button>
+              <button id="btn-declare-31" class="btn btn-gold hidden" type="button">Заявить 31</button>
+              <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
+            </div>
+
+            <div id="my-hand" class="hand my-hand"></div>
+
+            <div class="player-info my-info">
+              <div class="avatar avatar-me">🃏</div>
+              <div>
+                <div class="player-name-row">
+                  <span id="my-name">Вы</span>
+                  <span id="my-turn-tag" class="turn-tag hidden">Ваш ход</span>
+                </div>
+                <div class="player-stats">
+                  Взятки: <strong id="my-tricks-count">0</strong> карт
+                  • Очки: <strong id="my-score">0</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side Chat Panel (for online games) -->
+        <aside id="chat-panel" class="chat-panel hidden">
+          <div class="chat-header">Чат стола</div>
+          <div id="chat-messages" class="chat-messages"></div>
+          <div class="quick-emotes">
+            <button class="emote-btn" data-emote="👍" type="button">👍</button>
+            <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
+            <button class="emote-btn" data-emote="😅" type="button">😅</button>
+            <button class="emote-btn" data-emote="👏" type="button">👏</button>
+            <button class="emote-btn" data-emote="Удачи!" type="button">Удачи!</button>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" maxlength="120" placeholder="Сообщение…" autocomplete="off" />
+            <button class="btn btn-primary btn-sm" type="submit">→</button>
+          </form>
+        </aside>
+      </main>
+
+      <!-- Round / Match Summary Modal -->
+      <div id="summary-modal" class="modal-backdrop hidden">
+        <div class="modal-card summary-card">
+          <div id="summary-badge" class="summary-badge">Партия завершена</div>
+          <h2 id="summary-title">Вы победили!</h2>
+          <p id="summary-message" class="summary-message"></p>
+
+          <div class="summary-scores">
+            <div class="summary-score-box">
+              <span id="sum-my-name">Вы</span>
+              <strong id="sum-my-pts">0</strong>
+              <small>очков</small>
+            </div>
+            <div class="summary-score-box">
+              <span id="sum-opp-name">Соперник</span>
+              <strong id="sum-opp-pts">0</strong>
+              <small>очков</small>
+            </div>
+          </div>
+
+          <div id="summary-hands" class="summary-hands"></div>
+
+          <div class="summary-actions">
+            <button id="btn-next-round" class="btn btn-gold btn-lg" type="button">Следующая партия</button>
+            <button id="btn-rematch" class="btn btn-gold btn-lg hidden" type="button">Реванш</button>
+            <button id="btn-summary-lobby" class="btn btn-ghost" type="button">В лобби</button>
+          </div>
+          <p id="rematch-status" class="rematch-status hidden"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RULES MODAL -->
+    <div id="rules-modal" class="modal-backdrop hidden">
+      <div class="modal-card rules-card">
+        <div class="modal-header">
+          <h2>Правила игры «Бура» (31)</h2>
+          <button id="btn-close-rules" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div class="rules-body">
+          <p><strong>Цель игры:</strong> первым набрать <strong>31 очко или больше</strong> во взятках (или собрать <strong>Буру</strong> — 3 козыря на руках).</p>
+
+          <h3>Стоимость и старшинство карт (колода 36 карт)</h3>
+          <table class="rules-table">
+            <thead>
+              <tr><th>Карта</th><th>Очки</th><th>Старшинство</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Туз (A)</strong></td><td>11</td><td>Самая старшая</td></tr>
+              <tr><td><strong>Десятка (10)</strong></td><td>10</td><td>Старше Короля!</td></tr>
+              <tr><td><strong>Король (K)</strong></td><td>4</td><td>Старше Дамы</td></tr>
+              <tr><td><strong>Дама (Q)</strong></td><td>3</td><td>Старше Валета</td></tr>
+              <tr><td><strong>Валет (J)</strong></td><td>2</td><td>Старше 9</td></tr>
+              <tr><td><strong>9, 8, 7, 6</strong></td><td>0</td><td>По номиналу</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Ход игры</h3>
+          <ul>
+            <li>У каждого игрока на руках по <strong>3 карты</strong>. Нижняя карта колоды открыта — она определяет <strong>козырь</strong>.</li>
+            <li><strong>Ходящий</strong> выкладывает <strong>1, 2 или 3 карты одной масти</strong>.</li>
+            <li><strong>Отбивающийся</strong> должен положить столько же карт:
+              <ul>
+                <li><strong>Побить:</strong> перекрыть каждую карту старшей картой той же масти или козырем (козырь бьётся старшим козырем). Отбившийся забирает взятку и ходит следующим.</li>
+                <li><strong>Скинуть:</strong> сбросить любые карты втёмную (соперник их не видит до конца партии) — взятку забирает ходящий и сохраняет право хода.</li>
+              </ul>
+            </li>
+            <li>После взятки игроки добирают из колоды до 3 карт (первым берёт победитель взятки).</li>
+          </ul>
+
+          <h3>Особые заявки на своём ходе</h3>
+          <ul>
+            <li><strong>🔥 БУРА:</strong> если у вас на руках <strong>3 козыря</strong>, нажмите «БУРА!» — мгновенная победа в партии!</li>
+            <li><strong>Заявить 31:</strong> если вы считаете, что набрали ≥ 31 очка, нажмите «Заявить 31». Если очков действительно ≥ 31 — вы победили; если меньше — победа достаётся сопернику!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

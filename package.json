@@ -1,0 +1,14 @@
+{
+  "name": "bura-online",
+  "version": "1.0.0",
+  "description": "Онлайн браузерная карточная игра Бура (31) с мультиплеером и ИИ-ботом",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node test/engine.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
