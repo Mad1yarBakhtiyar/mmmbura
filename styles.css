@@ -1052,3 +1052,130 @@ select option { background: #10241c; color: #fff; }
   max-width: 520px;
   text-shadow: 0 3px 12px rgba(0, 0, 0, 0.7);
 }
+
+/* === V6: Compact Mobile Table & Smaller Thrown Cards === */
+@media (max-width: 640px) {
+  .table-layout {
+    padding: 6px;
+    gap: 6px;
+  }
+  .felt-table {
+    padding: 8px 8px 10px;
+    border-width: 4px;
+    border-radius: 16px;
+    min-height: calc(100dvh - 68px);
+  }
+  .opponents-ring {
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .opp-seat-card {
+    padding: 4px 7px;
+    min-width: 96px;
+    gap: 3px;
+  }
+  .opp-seat-hand {
+    min-height: 44px;
+  }
+  .opp-seat-hand .card-back,
+  .opp-seat-hand .card {
+    width: 32px;
+    height: 46px;
+  }
+  .center-zone {
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 0;
+  }
+  .deck-area {
+    flex-direction: row;
+    gap: 12px;
+    min-width: 0;
+  }
+  .deck-stack {
+    width: 78px;
+    height: 74px;
+  }
+  .deck-back,
+  .trump-card-slot .card {
+    width: 48px;
+    height: 68px;
+    border-radius: 6px;
+  }
+  .deck-back {
+    transform: translateX(-10px);
+  }
+  .trump-card-slot {
+    left: 22px;
+  }
+  .deck-count {
+    font-size: 0.75rem;
+    padding: 2px 6px;
+  }
+  .trick-area {
+    width: 100%;
+    min-height: 112px;
+    gap: 6px;
+  }
+  .status-banner {
+    font-size: 0.78rem;
+    padding: 4px 12px;
+  }
+  .table-cards {
+    gap: 7px;
+    min-height: 82px;
+  }
+  .play-group {
+    padding: 4px 6px;
+    gap: 3px;
+    border-radius: 9px;
+  }
+  .play-group-label {
+    font-size: 0.64rem;
+    max-width: 105px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .play-group-cards {
+    gap: 4px;
+  }
+  .play-group-cards .card,
+  .play-group-cards .card-back {
+    width: 48px;
+    height: 68px;
+    border-radius: 6px;
+  }
+  .play-group-cards .card-rank { font-size: 0.72rem; }
+  .play-group-cards .card-suit-sm { font-size: 0.62rem; }
+  .play-group-cards .card-center-suit { font-size: 1.2rem; }
+  .play-group-cards .card-pts-tag { font-size: 0.54rem; top: 3px; right: 3px; padding: 0 3px; }
+  .stacked-beat-card {
+    top: 10px;
+    left: 7px;
+  }
+  .discard-drop-zone {
+    padding: 6px 12px;
+    font-size: 0.76rem;
+  }
+  .trick-outcome {
+    font-size: 0.78rem;
+    padding: 4px 10px;
+  }
+  .my-hand {
+    gap: 6px;
+    min-height: 98px;
+  }
+  .my-hand .card {
+    width: 62px;
+    height: 90px;
+  }
+  .action-bar {
+    gap: 6px;
+    min-height: 36px;
+  }
+  .action-bar .btn {
+    padding: 7px 11px;
+    font-size: 0.8rem;
+  }
+}
