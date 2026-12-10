@@ -1206,3 +1206,23 @@ select option { background: #10241c; color: #fff; }
     height: 68px;
   }
 }
+
+/* === V8: 2v2 Partner Request Banner === */
+.partner-req-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(234, 179, 8, 0.2);
+  border: 1px solid var(--gold);
+  color: #fef08a;
+  font-size: 0.84rem;
+  margin-bottom: 6px;
+}
+.waiting-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

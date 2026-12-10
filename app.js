@@ -252,6 +252,8 @@
   let guestConn = null;
   let hostConns = new Map();
   let lobbySeats = [];
+  let myWaitingSeatIdx = 0;
+  let pendingPartnerReq = null; // { fromSeat, fromName, toSeat }
   let currentRoomCode = null;
   let gameState = null;
 
@@ -523,35 +525,47 @@
       row.className = 'lb-row';
       const rankClass = idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : '';
       if (gameType === 'azi') {
+        const w = p.azi_wins || 0;
+        const l = p.azi_losses || 0;
+        const g = p.azi_games || (w + l);
+        const wr = g > 0 ? Math.round((w / g) * 100) : 0;
         row.innerHTML = `
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
               <div class="lb-name">${escapeHtml(p.username)}</div>
-              <div class="lb-sub">Поражений: ${p.azi_losses || 0} • Игр: ${p.azi_games || 0}</div>
+              <div class="lb-sub">Сыграно: <strong>${g}</strong> • Пораж.: ${l} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
-          <div class="lb-score">🔥 ${p.azi_wins || 0} побед</div>
+          <div class="lb-score">🔥 ${w} побед</div>
         `;
       } else if (gameType === 'durak') {
+        const w = p.durak_wins || 0;
+        const l = p.durak_losses || 0;
+        const g = p.durak_games || (w + l);
+        const wr = g > 0 ? Math.round((w / g) * 100) : 0;
         row.innerHTML = `
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
               <div class="lb-name">${escapeHtml(p.username)}</div>
-              <div class="lb-sub">В дураках: ${p.durak_losses || 0} • Игр: ${p.durak_games || 0}</div>
+              <div class="lb-sub">Сыграно: <strong>${g}</strong> • В дураках: ${l} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
-          <div class="lb-score">🤡 ${p.durak_wins || 0} побед</div>
+          <div class="lb-score">🤡 ${w} побед</div>
         `;
       } else {
-        const primary = sortBy === 'wins' ? `🏆 ${p.wins} побед` : sortBy === 'total_points' ? `⭐ ${p.total_points} очк.` : `⚡ ${p.rating} рейт.`;
+        const w = p.wins || 0;
+        const l = p.losses || 0;
+        const g = p.games_played || (w + l);
+        const wr = g > 0 ? Math.round((w / g) * 100) : 0;
+        const primary = sortBy === 'wins' ? `🏆 ${w} побед` : sortBy === 'total_points' ? `⭐ ${p.total_points} очк.` : `⚡ ${p.rating} рейт.`;
         row.innerHTML = `
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
               <div class="lb-name">${escapeHtml(p.username)}</div>
-              <div class="lb-sub">Побед: ${p.wins} • Поражений: ${p.losses} • Очков: ${p.total_points}</div>
+              <div class="lb-sub">Сыграно: <strong>${g}</strong> • ${w}W/${l}L • Очки: ${p.total_points} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
           <div class="lb-score">${primary}</div>
@@ -726,6 +740,8 @@
     if (peer) { try { peer.destroy(); } catch {} peer = null; }
     localGame = null;
     lobbySeats = [];
+    myWaitingSeatIdx = 0;
+    pendingPartnerReq = null;
     currentRoomCode = null;
     gameState = null;
     netMode = null;
@@ -767,8 +783,99 @@
   }
 
   function broadcastLobbyRoster() {
+    myWaitingSeatIdx = 0;
+    if (netMode === 'host' && localGame && localGame.phase === 'waiting') {
+      const allConnected = lobbySeats.every((s) => s.connected);
+      const is2v2 = activeGameType === 'bura' && localGame.options.mode === '2v2';
+      if (is2v2 || localGame.playerCount > 2) {
+        btnStartWithBots.classList.remove('hidden');
+        btnStartWithBots.textContent = allConnected
+          ? '▶ Начать игру!'
+          : '▶ Начать сейчас (пустые места займут Боты)';
+      }
+    }
     renderWaitingRoster();
-    for (const c of hostConns.values()) if (c && c.open) c.send({ type: 'waiting_roster', roster: lobbySeats, roomCode: currentRoomCode });
+    for (const [seatIdx, c] of hostConns.entries()) {
+      if (c && c.open) {
+        c.send({
+          type: 'waiting_roster',
+          roster: lobbySeats,
+          yourSeatIdx: seatIdx,
+          pendingPartnerReq,
+          roomCode: currentRoomCode,
+        });
+      }
+    }
+  }
+
+  function swapWaitingSeats(seatA, seatB) {
+    if (seatA === seatB || !localGame || localGame.phase !== 'waiting') return;
+    const slotA = lobbySeats[seatA];
+    const slotB = lobbySeats[seatB];
+    if (!slotA || !slotB) return;
+
+    // Swap player info in lobbySeats
+    const tmpName = slotA.name; const tmpConn = slotA.connected; const tmpBot = slotA.isBot;
+    slotA.name = slotB.name; slotA.connected = slotB.connected; slotA.isBot = slotB.isBot;
+    slotB.name = tmpName; slotB.connected = tmpConn; slotB.isBot = tmpBot;
+
+    // Swap hostConns entries & update mutable _seatMeta so incoming messages route to new seat!
+    const connA = hostConns.get(seatA) || null;
+    const connB = hostConns.get(seatB) || null;
+    hostConns.delete(seatA);
+    hostConns.delete(seatB);
+    if (connA) { connA._seatMeta.seatIdx = seatB; hostConns.set(seatB, connA); }
+    if (connB) { connB._seatMeta.seatIdx = seatA; hostConns.set(seatA, connB); }
+
+    // Sync localGame players
+    for (const s of lobbySeats) {
+      localGame.setPlayer(s.seatIdx, {
+        id: s.seatIdx === 0 ? 'host' : (s.connected ? `guest_${s.seatIdx}` : null),
+        name: s.connected ? s.name : `Игрок ${s.seatIdx + 1}`,
+        isBot: s.isBot,
+      });
+    }
+  }
+
+  function handlePartnerMessage(fromSeat, data) {
+    if (!localGame || localGame.phase !== 'waiting') return;
+    if (activeGameType !== 'bura' || localGame.options.mode !== '2v2') return;
+
+    if (data.type === 'partner_request') {
+      const toSeat = Number(data.toSeat);
+      const fromSlot = lobbySeats[fromSeat];
+      const toSlot = lobbySeats[toSeat];
+      if (!fromSlot || !toSlot || !toSlot.connected || fromSeat === toSeat) return;
+      if (fromSlot.teamIdx === toSlot.teamIdx) {
+        if (fromSeat === 0) showToast('Вы уже в одной команде!');
+        return;
+      }
+      pendingPartnerReq = { fromSeat, fromName: fromSlot.name, toSeat };
+      if (toSeat === 0) showToast(`🤝 ${fromSlot.name} зовёт вас в напарники!`);
+      broadcastLobbyRoster();
+    } else if (data.type === 'partner_accept') {
+      if (!pendingPartnerReq || pendingPartnerReq.toSeat !== fromSeat) return;
+      const reqFrom = pendingPartnerReq.fromSeat;
+      const reqTo = pendingPartnerReq.toSeat;
+      const partnerSlotOfRequester = (reqFrom + 2) % 4;
+      // Never move Host (seat 0) out of seat 0 — if reqTo is 0, move reqFrom to seat 2 instead!
+      if (reqTo === 0) {
+        swapWaitingSeats(reqFrom, 2);
+      } else if (partnerSlotOfRequester === 0) {
+        swapWaitingSeats(reqTo, 2);
+      } else {
+        swapWaitingSeats(reqTo, partnerSlotOfRequester);
+      }
+      const msg = `🤝 ${lobbySeats[reqFrom === 0 ? 0 : (reqTo === 0 ? 2 : reqFrom)].name} и ${lobbySeats[reqTo === 0 ? 0 : partnerSlotOfRequester].name} теперь в одной команде!`;
+      pendingPartnerReq = null;
+      showToast(msg);
+      broadcastLobbyRoster();
+    } else if (data.type === 'partner_decline') {
+      if (pendingPartnerReq && (pendingPartnerReq.toSeat === fromSeat || pendingPartnerReq.fromSeat === fromSeat)) {
+        pendingPartnerReq = null;
+        broadcastLobbyRoster();
+      }
+    }
   }
 
   function scheduleTrickAdvance() {
@@ -1052,38 +1159,43 @@
         incoming.on('open', () => { incoming.send({ type: 'error', message: 'Комната заполнена' }); setTimeout(() => incoming.close(), 300); });
         return;
       }
-      const seatIdx = emptySeat.seatIdx;
-      hostConns.set(seatIdx, incoming);
+      const seatMeta = { seatIdx: emptySeat.seatIdx };
+      incoming._seatMeta = seatMeta;
+      hostConns.set(seatMeta.seatIdx, incoming);
       emptySeat.connected = true;
 
       incoming.on('data', (data) => {
         if (!data || typeof data !== 'object') return;
+        const curSeat = seatMeta.seatIdx;
         if (data.type === 'hello') {
           const gName = String(data.name || 'Друг').trim().slice(0, 20) || 'Друг';
-          emptySeat.name = gName;
-          localGame.setPlayer(seatIdx, { id: `guest_${seatIdx}`, name: gName, isBot: false });
+          lobbySeats[curSeat].name = gName;
+          localGame.setPlayer(curSeat, { id: `guest_${curSeat}`, name: gName, isBot: false });
           showToast(`${gName} зашёл за стол!`);
           broadcastLobbyRoster();
-          if (lobbySeats.every((s) => s.connected)) {
+          const isBura2v2 = activeGameType === 'bura' && localGame.options.mode === '2v2';
+          if (!isBura2v2 && lobbySeats.every((s) => s.connected)) {
             localGame.startMatch();
             syncAuthoritativeState();
             maybeScheduleBotTurn();
           }
+        } else if (data.type === 'partner_request' || data.type === 'partner_accept' || data.type === 'partner_decline') {
+          handlePartnerMessage(curSeat, data);
         } else if (data.type === 'meme_broadcast') {
           showMemeOverlay(data.meme, `😈 ${data.fromName} передаёт привет!`);
           for (const [otherSeat, c] of hostConns.entries()) {
-            if (otherSeat !== seatIdx && c.open) c.send(data);
+            if (otherSeat !== curSeat && c.open) c.send(data);
           }
         } else if (data.type === 'chat') {
           const text = String(data.text || '').trim().slice(0, 120);
           if (!text) return;
-          const fromName = localGame.players[seatIdx].name;
+          const fromName = localGame.players[curSeat].name;
           appendChatMessage(fromName, text, false);
-          for (const c of hostConns.values()) if (c.open) c.send({ type: 'chat', fromName, text, senderSeat: seatIdx });
-        } else if (data.type === 'leave') handleGuestDisconnect(seatIdx);
-        else handleAuthoritativeAction(seatIdx, data);
+          for (const c of hostConns.values()) if (c.open) c.send({ type: 'chat', fromName, text, senderSeat: curSeat });
+        } else if (data.type === 'leave') handleGuestDisconnect(curSeat);
+        else handleAuthoritativeAction(curSeat, data);
       });
-      incoming.on('close', () => handleGuestDisconnect(seatIdx));
+      incoming.on('close', () => handleGuestDisconnect(seatMeta.seatIdx));
     });
 
     peer.on('error', (err) => {
@@ -1157,7 +1269,11 @@
         if (!data || typeof data !== 'object') return;
         if (data.type === 'waiting_roster') {
           lobbySeats = data.roster || [];
-          waitingTitle.textContent = 'Вы в комнате — ждём остальных…';
+          if (typeof data.yourSeatIdx === 'number') myWaitingSeatIdx = data.yourSeatIdx;
+          pendingPartnerReq = data.pendingPartnerReq || null;
+          waitingTitle.textContent = lobbySeats.some((s) => s.teamIdx !== null)
+            ? 'Комната 2×2 — выберите напарника!'
+            : 'Вы в комнате — ждём остальных…';
           renderWaitingRoster();
         } else if (data.type === 'game_state') {
           gameState = data.state;
@@ -1182,15 +1298,65 @@
     });
   }
 
+  function sendPartnerMsg(payload) {
+    if (netMode === 'host') handlePartnerMessage(0, payload);
+    else if (netMode === 'guest' && guestConn && guestConn.open) guestConn.send(payload);
+  }
+
   function renderWaitingRoster() {
     waitingPlayersList.innerHTML = '';
+    const is2v2 = lobbySeats.length === 4 && lobbySeats.some((s) => s.teamIdx !== null);
+    const mySlot = lobbySeats[myWaitingSeatIdx];
+
+    // If someone sent ME a partner request, show accept/decline banner!
+    if (is2v2 && pendingPartnerReq && pendingPartnerReq.toSeat === myWaitingSeatIdx) {
+      const reqBanner = document.createElement('div');
+      reqBanner.className = 'partner-req-banner';
+      reqBanner.innerHTML = `
+        <span>🤝 <strong>${escapeHtml(pendingPartnerReq.fromName)}</strong> зовёт тебя в напарники!</span>
+        <div class="friend-actions">
+          <button class="btn btn-success btn-xs btn-p-accept" type="button">✓ Принять</button>
+          <button class="btn btn-danger btn-xs btn-p-decline" type="button">✕</button>
+        </div>
+      `;
+      reqBanner.querySelector('.btn-p-accept').addEventListener('click', () => sendPartnerMsg({ type: 'partner_accept' }));
+      reqBanner.querySelector('.btn-p-decline').addEventListener('click', () => sendPartnerMsg({ type: 'partner_decline' }));
+      waitingPlayersList.appendChild(reqBanner);
+    }
+
     for (const s of lobbySeats) {
       const row = document.createElement('div');
       row.className = 'waiting-player-row';
+      const isMe = s.seatIdx === myWaitingSeatIdx;
       const teamLabel = s.teamIdx !== null && s.teamIdx !== undefined
         ? (s.teamIdx === 0 ? '<span class="team-badge team-a">Команда А</span>' : '<span class="team-badge team-b">Команда Б</span>')
         : '';
-      row.innerHTML = `<span>${escapeHtml(s.name)}</span><span>${teamLabel} ${s.connected ? '✅' : '⏳'}</span>`;
+
+      const canRequestPartner =
+        is2v2 &&
+        mySlot &&
+        !isMe &&
+        s.connected &&
+        !s.isBot &&
+        s.teamIdx !== mySlot.teamIdx;
+
+      const isPendingToThis =
+        pendingPartnerReq &&
+        pendingPartnerReq.fromSeat === myWaitingSeatIdx &&
+        pendingPartnerReq.toSeat === s.seatIdx;
+
+      row.innerHTML = `
+        <span>${escapeHtml(s.name)}${isMe ? ' (вы)' : ''}</span>
+        <span class="waiting-row-right">
+          ${teamLabel}
+          ${canRequestPartner ? `<button class="btn btn-gold btn-xs btn-ask-partner" type="button" ${isPendingToThis ? 'disabled' : ''}>${isPendingToThis ? 'Запрос…' : '🤝 В напарники'}</button>` : ''}
+          ${s.connected ? '✅' : '⏳'}
+        </span>
+      `;
+      const askBtn = row.querySelector('.btn-ask-partner');
+      if (askBtn) {
+        askBtn.addEventListener('click', () => sendPartnerMsg({ type: 'partner_request', toSeat: s.seatIdx }));
+      }
       waitingPlayersList.appendChild(row);
     }
   }
