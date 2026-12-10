@@ -148,3 +148,21 @@ assert.equal(agAzi.players[2].hand.length, 3);
 assert.equal(agAzi.players[3].spectating, true, 'Игрок с 0 взяток должен наблюдать в AZI!');
 assert.equal(agAzi.players[3].hand.length, 0, 'Наблюдателю в AZI карты не раздаются!');
 console.log('✅ АЗИ переигровка только для взяточников (0 взяток = наблюдатель): OK');
+
+// 7. Test Bura works for ALL cards of ANY single suit (even non-trump!)
+const { hasBura } = sandbox.BuraCore;
+assert.equal(
+  hasBura(
+    [
+      { id: '6_hearts', rank: '6', suit: 'hearts' },
+      { id: '9_hearts', rank: '9', suit: 'hearts' },
+      { id: 'K_hearts', rank: 'K', suit: 'hearts' },
+      { id: 'A_hearts', rank: 'A', suit: 'hearts' },
+    ],
+    'spades',
+    4
+  ),
+  true,
+  '4 карты одной некозырной масти должны считаться Бурой!'
+);
+console.log('✅ Бура для всех карт одной масти (даже не козырь): OK');

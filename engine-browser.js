@@ -113,9 +113,12 @@
 
   function hasBura(hand, trumpSuit, handSize = 3) {
     if (!Array.isArray(hand) || hand.length < handSize) return false;
-    const trumpCount = hand.filter((c) => c.suit === trumpSuit).length;
-    const needed = handSize >= 5 ? 4 : handSize;
-    return trumpCount >= needed;
+    const firstSuit = hand[0].suit;
+    // Все карты одной масти (неважно, козырь или нет!)
+    if (hand.every((c) => c.suit === firstSuit)) return true;
+    // В режиме 5 карт также 4+ козыря считаются Бурой
+    if (handSize >= 5 && hand.filter((c) => c.suit === trumpSuit).length >= 4) return true;
+    return false;
   }
 
   class BuraGame {
@@ -372,12 +375,12 @@
         throw new Error('Объявить Буру можно только на своём ходе');
       }
       if (!hasBura(this.players[seatIdx].hand, this.trumpSuit, this.options.handSize)) {
-        throw new Error('Недостаточно козырей для Буры');
+        throw new Error('Для Буры все карты на руках должны быть одной масти');
       }
       this.buraEventSeq += 1;
       this.buraEventBy = this.players[seatIdx].name;
       const teamIdx = this.players[seatIdx].teamIdx;
-      this.finishRound(teamIdx, 'bura', `${this.players[seatIdx].name} объявил БУРУ!`);
+      this.finishRound(teamIdx, 'bura', `${this.players[seatIdx].name} объявил БУРУ (все карты одной масти)!`);
     }
 
     declareThirtyOne(seatIdx) {
