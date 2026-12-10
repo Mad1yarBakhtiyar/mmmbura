@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Бура Онлайн — 1v1 и 2v2 с друзьями</title>
+  <title>Бура & Ази Онлайн — Карточные игры с друзьями</title>
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -22,15 +22,15 @@
               <span class="suit-black">♣</span>
             </div>
             <div>
-              <h1>БУРА ОНЛАЙН</h1>
-              <p class="subtitle">Дуэль 1×1 • Командная битва 2×2 • 3 / 4 / 5 карт</p>
+              <h1>БУРА & АЗИ ОНЛАЙН</h1>
+              <p class="subtitle">Бура (1×1, 2×2) • Ази (27 карт) • Друзья и Рейтинг</p>
             </div>
           </div>
           <div class="header-meta">
             <span id="connection-badge" class="badge badge-connecting">Загрузка…</span>
             <div id="user-pill" class="user-pill hidden">
               <span id="user-pill-name">Игрок</span>
-              <span id="user-pill-stats" class="user-pill-stats">🏆0 • ⭐0</span>
+              <span id="user-pill-stats" class="user-pill-stats">🏆0</span>
               <button id="btn-logout" class="btn btn-ghost btn-xs" type="button">Выйти</button>
             </div>
             <button id="btn-open-auth" class="btn btn-gold btn-sm" type="button">👤 Войти / Регистрация</button>
@@ -38,90 +38,217 @@
           </div>
         </header>
 
-        <div class="lobby-grid">
-          <!-- Left: Game Creation & Joining -->
-          <div class="panel">
-            <h2>🃏 Создать или войти в игру</h2>
+        <!-- Main Lobby Navigation -->
+        <nav class="main-nav">
+          <button id="nav-play" class="nav-tab active" type="button">🃏 Играть</button>
+          <button id="nav-friends" class="nav-tab" type="button">
+            👥 Друзья <span id="friends-badge" class="nav-badge hidden">0</span>
+          </button>
+          <button id="nav-ratings" class="nav-tab" type="button">🏆 Рейтинг</button>
+        </nav>
 
-            <div class="form-group">
-              <label for="player-name">Имя за столом</label>
-              <input id="player-name" type="text" maxlength="20" placeholder="Введите имя…" />
+        <!-- TAB 1: PLAY -->
+        <div id="view-play" class="lobby-view active">
+          <div class="lobby-grid">
+            <div class="panel">
+              <h2>Выбор игры и стола</h2>
+
+              <div class="game-switch">
+                <button id="choose-game-bura" class="game-switch-btn active" type="button">
+                  <span class="gs-title">🃏 БУРА (31)</span>
+                  <span class="gs-sub">36 карт • 1×1 и 2×2</span>
+                </button>
+                <button id="choose-game-azi" class="game-switch-btn" type="button">
+                  <span class="gs-title">🔥 АЗИ (27 карт)</span>
+                  <span class="gs-sub">Торги • 2–4 игрока • Кон</span>
+                </button>
+              </div>
+
+              <div class="form-group">
+                <label for="player-name">Имя за столом</label>
+                <input id="player-name" type="text" maxlength="20" placeholder="Введите имя…" />
+              </div>
+
+              <!-- Bura-only settings -->
+              <div id="bura-settings-box" class="settings-row">
+                <div class="form-group">
+                  <label for="game-mode">Режим Буры</label>
+                  <select id="game-mode">
+                    <option value="1v1" selected>1 на 1 (Дуэль)</option>
+                    <option value="2v2">2 на 2 (Командная битва)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="hand-size">Карт на руках</label>
+                  <select id="hand-size">
+                    <option value="3">3 карты (классика)</option>
+                    <option value="4" selected>4 карты</option>
+                    <option value="5">5 карт</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Azi-only settings -->
+              <div id="azi-settings-box" class="settings-row hidden">
+                <div class="form-group">
+                  <label for="azi-players">Игроков в Ази</label>
+                  <select id="azi-players">
+                    <option value="2">2 игрока</option>
+                    <option value="3" selected>3 игрока (классика)</option>
+                    <option value="4">4 игрока</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Колода Ази</label>
+                  <input type="text" value="27 карт (3 масти: ♥ ♦ ♠)" disabled />
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="form-group">
+                  <label for="target-wins">Матч до побед</label>
+                  <select id="target-wins">
+                    <option value="1">1 победа (быстрая)</option>
+                    <option value="3" selected>До 3 побед</option>
+                    <option value="5">До 5 побед</option>
+                  </select>
+                </div>
+                <div id="show-score-group" class="form-group">
+                  <label for="show-score">Подсчёт очков</label>
+                  <select id="show-score">
+                    <option value="true" selected>Показывать свои очки</option>
+                    <option value="false">По памяти (хардкор)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Deck Theme Picker -->
+              <div class="form-group">
+                <label>Колода карт для комнаты</label>
+                <div class="deck-picker">
+                  <button class="deck-option active" data-deck="classic" type="button">
+                    <div class="deck-preview deck-preview-classic">A♠</div>
+                    <span>Классика</span>
+                  </button>
+                  <button class="deck-option" data-deck="fantasy" type="button">
+                    <div class="deck-preview deck-preview-fantasy"></div>
+                    <span>✨ Фэнтези</span>
+                  </button>
+                  <button class="deck-option" data-deck="inferno" type="button">
+                    <div class="deck-preview deck-preview-inferno"></div>
+                    <span>🔥 Инферно</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="primary-actions">
+                <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+                  🔗 Создать комнату
+                </button>
+                <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
+                  🤖 Играть с Ботом
+                </button>
+              </div>
+
+              <div class="divider"><span>есть код от друга?</span></div>
+
+              <div class="join-code-row">
+                <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
+                <button id="btn-join-code" class="btn btn-success" type="button">Войти</button>
+              </div>
             </div>
 
-            <div class="settings-row">
-              <div class="form-group">
-                <label for="game-mode">Режим игры</label>
-                <select id="game-mode">
-                  <option value="1v1" selected>1 на 1 (Дуэль)</option>
-                  <option value="2v2">2 на 2 (Командная битва)</option>
-                </select>
+            <!-- Right Panel: Quick Top Preview -->
+            <div class="panel">
+              <div class="panel-header-row">
+                <h2>🏆 Топ игроков</h2>
+                <span id="db-mode-badge" class="badge">☁️ Supabase</span>
               </div>
-              <div class="form-group">
-                <label for="hand-size">Карт на руках</label>
-                <select id="hand-size">
-                  <option value="3">3 карты (классика)</option>
-                  <option value="4" selected>4 карты</option>
-                  <option value="5">5 карт</option>
-                </select>
+              <div class="leaderboard-tabs">
+                <button id="mini-tab-bura" class="tab-btn active" type="button">🃏 Бура</button>
+                <button id="mini-tab-azi" class="tab-btn" type="button">🔥 Ази</button>
               </div>
-            </div>
-
-            <div class="settings-row">
-              <div class="form-group">
-                <label for="target-wins">Матч до побед</label>
-                <select id="target-wins">
-                  <option value="1">1 партия (быстрая)</option>
-                  <option value="3" selected>До 3 побед</option>
-                  <option value="5">До 5 побед</option>
-                </select>
+              <div id="mini-leaderboard-list" class="leaderboard-list">
+                <div class="empty-state">Загрузка рейтинга…</div>
               </div>
-              <div class="form-group">
-                <label for="show-score">Подсчёт очков</label>
-                <select id="show-score">
-                  <option value="true" selected>Показывать свои очки</option>
-                  <option value="false">По памяти (хардкор)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="primary-actions">
-              <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
-                🔗 Создать комнату
-              </button>
-              <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
-                🤖 Играть с Ботом
-              </button>
-            </div>
-
-            <div class="divider"><span>есть код от друга?</span></div>
-
-            <div class="join-code-row">
-              <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
-              <button id="btn-join-code" class="btn btn-success" type="button">Войти</button>
             </div>
           </div>
+        </div>
 
-          <!-- Right: Leaderboard -->
+        <!-- TAB 2: FRIENDS & DIRECT CHAT -->
+        <div id="view-friends" class="lobby-view">
+          <div id="friends-auth-gate" class="panel empty-state hidden">
+            Войдите или зарегистрируйтесь, чтобы добавлять друзей, переписываться и звать их в игру одним кликом!
+          </div>
+
+          <div id="friends-grid" class="friends-grid">
+            <!-- Left: Search + Requests + Friends List -->
+            <div class="panel">
+              <h2>👥 Мои друзья</h2>
+              <div class="join-code-row" style="margin-bottom: 12px;">
+                <input id="friend-search-input" type="text" placeholder="Найти игрока по нику…" />
+                <button id="btn-friend-search" class="btn btn-primary btn-sm" type="button">Найти</button>
+              </div>
+              <div id="friend-search-results" class="friends-list" style="margin-bottom: 12px;"></div>
+
+              <div id="friend-requests-section" class="hidden" style="margin-bottom: 14px;">
+                <div class="section-mini-title">Входящие заявки</div>
+                <div id="friend-requests-list" class="friends-list"></div>
+              </div>
+
+              <div class="section-mini-title">Список друзей</div>
+              <div id="friends-list" class="friends-list">
+                <div class="empty-state">У вас пока нет друзей. Найдите кента по нику выше!</div>
+              </div>
+            </div>
+
+            <!-- Right: Direct Chat with Selected Friend -->
+            <div class="panel dm-panel">
+              <div class="panel-header-row">
+                <h2 id="dm-header-title">💬 Личные сообщения</h2>
+                <div id="dm-invite-actions" class="dm-invite-actions hidden">
+                  <button id="btn-dm-invite-bura" class="btn btn-primary btn-xs" type="button">🃏 Позвать в Буру</button>
+                  <button id="btn-dm-invite-azi" class="btn btn-gold btn-xs" type="button">🔥 Позвать в Ази</button>
+                </div>
+              </div>
+              <div id="dm-messages" class="dm-messages">
+                <div class="empty-state">Выберите друга слева, чтобы открыть чат и позвать его в игру.</div>
+              </div>
+              <form id="dm-form" class="chat-form hidden">
+                <input id="dm-input" type="text" maxlength="500" placeholder="Написать другу…" autocomplete="off" />
+                <button class="btn btn-primary btn-sm" type="submit">Отправить</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: FULL RATINGS -->
+        <div id="view-ratings" class="lobby-view">
           <div class="panel">
             <div class="panel-header-row">
-              <h2>🏆 Топ игроков</h2>
-              <span id="db-mode-badge" class="badge">Локально</span>
+              <h2>🏆 Таблица лидеров</h2>
+              <div class="rating-game-tabs">
+                <button id="rating-game-bura" class="tab-btn active" type="button">🃏 Рейтинг Буры</button>
+                <button id="rating-game-azi" class="tab-btn" type="button">🔥 Рейтинг Ази</button>
+              </div>
             </div>
 
-            <div class="leaderboard-tabs">
-              <button id="tab-top-wins" class="tab-btn active" type="button">По победам</button>
-              <button id="tab-top-points" class="tab-btn" type="button">По очкам</button>
+            <div id="bura-sort-bar" class="bura-sort-bar">
+              <span>Сортировка:</span>
+              <button class="sort-pill active" data-sort="rating" type="button">По рейтингу</button>
+              <button class="sort-pill" data-sort="wins" type="button">По победам</button>
+              <button class="sort-pill" data-sort="total_points" type="button">По очкам</button>
             </div>
 
-            <div id="leaderboard-list" class="leaderboard-list">
-              <div class="empty-state">Зарегистрируйтесь и сыграйте матч, чтобы попасть в топ!</div>
+            <div id="full-leaderboard-list" class="leaderboard-list" style="max-height: 500px;">
+              <div class="empty-state">Загрузка…</div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- GAME SCREEN -->
+    <!-- GAME SCREEN (shared for Bura & Azi) -->
     <section id="game-screen" class="screen">
       <header class="game-topbar">
         <div class="topbar-left">
@@ -129,17 +256,23 @@
           <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку или код">
             Стол: <strong id="room-code-display">-----</strong> 📋
           </button>
-          <span id="mode-pill" class="badge">1×1 • 4 карты</span>
+          <span id="mode-pill" class="badge">Бура • 1×1</span>
         </div>
 
         <div class="topbar-center">
-          <div class="match-score-pill">
+          <div id="bura-scoreboard" class="match-score-pill">
             <span id="score-team0-name" class="team-a-text">Команда А</span>
             <strong id="score-team0-wins">0</strong>
             <span class="score-sep">:</span>
             <strong id="score-team1-wins">0</strong>
             <span id="score-team1-name" class="team-b-text">Команда Б</span>
             <span id="score-target" class="score-target">(до 3)</span>
+          </div>
+          <div id="azi-scoreboard" class="match-score-pill hidden">
+            <span>🔥 КОН:</span>
+            <strong id="azi-pot-display">150</strong>
+            <span>фишек</span>
+            <span id="azi-target-display" class="score-target">(до 3 побед)</span>
           </div>
         </div>
 
@@ -162,13 +295,13 @@
                 <button id="btn-waiting-copy" class="btn btn-gold btn-sm" type="button">Скопировать</button>
               </div>
               <div id="waiting-players-list" class="waiting-players-list"></div>
-              <button id="btn-start-with-bots" class="btn btn-success btn-sm hidden" type="button" style="margin-top: 14px; width: 100%;">
+              <button id="btn-start-with-bots" class="btn btn-success btn-sm hidden" type="button" style="margin-top: 12px; width: 100%;">
                 ▶ Начать сейчас (пустые места займут Боты)
               </button>
             </div>
           </div>
 
-          <!-- Top Seat (Opponent in 1v1, Partner in 2v2) -->
+          <!-- Top Seat -->
           <div class="player-zone top-zone">
             <div class="player-info" id="seat-top-info">
               <div class="avatar" id="seat-top-avatar">👤</div>
@@ -184,7 +317,7 @@
             <div id="seat-top-hand" class="hand opponent-hand"></div>
           </div>
 
-          <!-- Middle Row: Left Seat (2v2) + Center Felt + Right Seat (2v2) -->
+          <!-- Middle Row -->
           <div class="middle-row">
             <div id="seat-left-zone" class="side-zone hidden">
               <div class="player-info side-info">
@@ -194,7 +327,7 @@
                     <span id="seat-left-name">Слева</span>
                     <span id="seat-left-turn" class="turn-tag hidden">Ходит</span>
                   </div>
-                  <div class="player-stats"><span class="team-badge team-b">Команда Б</span></div>
+                  <div class="player-stats" id="seat-left-stats"></div>
                 </div>
               </div>
               <div id="seat-left-hand" class="hand side-hand"></div>
@@ -229,7 +362,7 @@
                     <span id="seat-right-name">Справа</span>
                     <span id="seat-right-turn" class="turn-tag hidden">Ходит</span>
                   </div>
-                  <div class="player-stats"><span class="team-badge team-b">Команда Б</span></div>
+                  <div class="player-stats" id="seat-right-stats"></div>
                 </div>
               </div>
               <div id="seat-right-hand" class="hand side-hand"></div>
@@ -239,11 +372,16 @@
           <!-- Bottom Seat (Me) -->
           <div class="player-zone my-zone">
             <div class="action-bar" id="action-bar">
+              <!-- Bura buttons -->
               <button id="btn-attack" class="btn btn-primary hidden" type="button" disabled>Пойти</button>
               <button id="btn-beat" class="btn btn-success hidden" type="button" disabled>✓ Побить</button>
               <button id="btn-discard" class="btn btn-danger hidden" type="button" disabled>🙈 Скинуть втёмную</button>
               <button id="btn-declare-31" class="btn btn-gold hidden" type="button">Заявить 31</button>
               <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
+              <!-- Azi bidding buttons -->
+              <button id="btn-azi-call" class="btn btn-success hidden" type="button">✓ Играю</button>
+              <button id="btn-azi-raise" class="btn btn-gold hidden" type="button">⬆ Повысить (+50)</button>
+              <button id="btn-azi-fold" class="btn btn-danger hidden" type="button">✕ Пас</button>
             </div>
 
             <div id="my-hand" class="hand my-hand"></div>
@@ -256,9 +394,8 @@
                   <span id="my-team-badge" class="team-badge team-a hidden">Команда А</span>
                   <span id="my-turn-tag" class="turn-tag hidden">Ваш ход</span>
                 </div>
-                <div class="player-stats">
-                  Взятки команды: <strong id="my-tricks-count">0</strong> карт
-                  • Очки: <strong id="my-score">0</strong>
+                <div class="player-stats" id="my-stats-line">
+                  Взятки: <strong id="my-tricks-count">0</strong> • Очки: <strong id="my-score">0</strong>
                 </div>
               </div>
             </div>
@@ -274,7 +411,7 @@
             <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
             <button class="emote-btn" data-emote="😅" type="button">😅</button>
             <button class="emote-btn" data-emote="🤝" type="button">🤝</button>
-            <button class="emote-btn" data-emote="Давай очки!" type="button">Давай очки!</button>
+            <button class="emote-btn" data-emote="Ази!" type="button">Ази!</button>
           </div>
           <form id="chat-form" class="chat-form">
             <input id="chat-input" type="text" maxlength="120" placeholder="Сообщение…" autocomplete="off" />
@@ -289,22 +426,8 @@
           <div id="summary-badge" class="summary-badge">Партия завершена</div>
           <h2 id="summary-title">Победа!</h2>
           <p id="summary-message" class="summary-message"></p>
-
-          <div class="summary-scores">
-            <div class="summary-score-box">
-              <span id="sum-t0-name">Команда А</span>
-              <strong id="sum-t0-pts">0</strong>
-              <small>очков</small>
-            </div>
-            <div class="summary-score-box">
-              <span id="sum-t1-name">Команда Б</span>
-              <strong id="sum-t1-pts">0</strong>
-              <small>очков</small>
-            </div>
-          </div>
-
+          <div id="summary-scores" class="summary-scores"></div>
           <div id="summary-hands" class="summary-hands"></div>
-
           <div class="summary-actions">
             <button id="btn-next-round" class="btn btn-gold btn-lg" type="button">Следующая партия</button>
             <button id="btn-rematch" class="btn btn-gold btn-lg hidden" type="button">Реванш</button>
@@ -322,12 +445,10 @@
           <h2 id="auth-modal-title">Вход в аккаунт</h2>
           <button id="btn-close-auth" class="btn btn-ghost btn-sm" type="button">✕</button>
         </div>
-
-        <div class="leaderboard-tabs" style="margin-bottom: 16px;">
+        <div class="leaderboard-tabs" style="margin-bottom: 14px;">
           <button id="tab-auth-login" class="tab-btn active" type="button">Вход</button>
           <button id="tab-auth-register" class="tab-btn" type="button">Регистрация</button>
         </div>
-
         <form id="auth-form">
           <div id="auth-username-group" class="form-group hidden">
             <label for="auth-username">Никнейм</label>
@@ -341,9 +462,7 @@
             <label for="auth-password">Пароль</label>
             <input id="auth-password" type="password" minlength="6" placeholder="Минимум 6 символов" required />
           </div>
-          <button id="btn-auth-submit" class="btn btn-gold btn-lg" type="submit" style="width: 100%;">
-            Войти
-          </button>
+          <button id="btn-auth-submit" class="btn btn-gold btn-lg" type="submit" style="width: 100%;">Войти</button>
         </form>
         <p id="auth-hint" class="auth-hint"></p>
       </div>
@@ -353,38 +472,23 @@
     <div id="rules-modal" class="modal-backdrop hidden">
       <div class="modal-card rules-card">
         <div class="modal-header">
-          <h2>Правила игры «Бура» (1×1 и 2×2)</h2>
+          <h2>Правила игр: Бура & Ази</h2>
           <button id="btn-close-rules" class="btn btn-ghost btn-sm" type="button">✕</button>
         </div>
         <div class="rules-body">
-          <p><strong>Цель:</strong> первым набрать <strong>31 очко или больше</strong> во взятках (лично в 1×1 или на команду в 2×2), либо объявить <strong>БУРУ</strong>.</p>
-
-          <h3>Карты и очки (колода 36 карт)</h3>
-          <table class="rules-table">
-            <thead>
-              <tr><th>Карта</th><th>Очки</th><th>Старшинство</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><strong>Туз (Т)</strong></td><td>11</td><td>Самая старшая</td></tr>
-              <tr><td><strong>Десятка (10)</strong></td><td>10</td><td>Старше Короля!</td></tr>
-              <tr><td><strong>Король (К)</strong></td><td>4</td><td>Старше Дамы</td></tr>
-              <tr><td><strong>Дама (Д)</strong></td><td>3</td><td>Старше Валета</td></tr>
-              <tr><td><strong>Валет (В)</strong></td><td>2</td><td>Старше 9</td></tr>
-              <tr><td><strong>9, 8, 7, 6</strong></td><td>0</td><td>По номиналу</td></tr>
-            </tbody>
-          </table>
-
-          <h3>Свобода выбора и командная игра 2×2</h3>
+          <h3>🃏 БУРА (31) — 36 карт</h3>
           <ul>
-            <li>При создании игры можно выбрать <strong>3, 4 или 5 карт</strong> на руках.</li>
-            <li>Ходящий выкладывает <strong>от 1 до всех карт одной масти</strong>.</li>
-            <li>Каждый следующий игрок выбирает столько же карт и сам решает:
-              <ul>
-                <li><strong>✓ Побить</strong> — перекрыть карты старшими (порядок выбора сохраняется!).</li>
-                <li><strong>🙈 Скинуть втёмную</strong> — даже если можешь побить, можно сбросить карты рубашкой вверх (никто не увидит, что ты скинул!). В 2×2 так удобно <strong>подбрасывать очки напарнику</strong>!</li>
-              </ul>
-            </li>
-            <li><strong>🔥 БУРА:</strong> 3 козыря (в 3-карт.) или 4+ козыря (в 4/5-карт.) — мгновенная победа в партии!</li>
+            <li>Режимы <strong>1×1</strong> и <strong>2×2</strong>, на руках <strong>3, 4 или 5 карт</strong>.</li>
+            <li>Очки: <strong>Т=11, 10=10, К=4, Д=3, В=2</strong>. Старшинство: <strong>Т &gt; 10 &gt; К &gt; Д &gt; В &gt; 9..6</strong>.</li>
+            <li>Ходящий кладёт карты одной масти. Отвечающий может <strong>Побить</strong> или <strong>Скинуть втёмную</strong> (никто не видит скинутые карты — удобно давать очки напарнику в 2×2!).</li>
+            <li>Цель: первым набрать <strong>≥ 31 очка</strong> (нажать «Заявить 31») или собрать <strong>🔥 БУРУ</strong> (все карты козырные).</li>
+          </ul>
+          <h3>🔥 АЗИ — 27 карт (3 масти: ♥ ♦ ♠)</h3>
+          <ul>
+            <li>Играют <strong>2–4 игрока</strong>, каждому сдаётся по <strong>3 карты</strong> + открывается козырь.</li>
+            <li><strong>Торги:</strong> каждый ставит анте 50 фишек в кон. Можно нажать <strong>Играю</strong>, <strong>Повысить (+50)</strong> или <strong>Пас</strong>.</li>
+            <li><strong>Розыгрыш:</strong> обязателен ход в <strong>масть захода</strong>; если её нет — обязательно <strong>козырем</strong>; иначе любой картой. Старшинство стандартное: <strong>Т &gt; К &gt; Д &gt; В &gt; 10..6</strong>.</li>
+            <li>Кто первым взял <strong>2 взятки</strong> — забирает весь кон и получает победу! Если никто не взял 2 взятки — объявляется <strong>🔥 АЗИ</strong>, кон переходит на следующий раунд!</li>
           </ul>
         </div>
       </div>
@@ -394,8 +498,10 @@
   </div>
 
   <script src="./supabase-config.js"></script>
+  <script src="./decks.js"></script>
   <script src="./auth-leaderboard.js"></script>
   <script src="./engine-browser.js"></script>
+  <script src="./azi-engine.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

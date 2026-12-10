@@ -78,3 +78,33 @@ const pairing = findWinningPairing(def, atk, 'spades');
 assert.equal(pairing[0].def.rank, '9');
 assert.equal(pairing[1].def.rank, '10');
 console.log('✅ Сохранение порядка выбора карт при отбое: OK');
+
+// 4. Test Azi 27-card engine for 2, 3, and 4 players
+const aziCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura-online/azi-engine.js', 'utf8');
+vm.runInNewContext(aziCode, sandbox);
+const { AziGame, chooseAziBotAction } = sandbox.AziCore;
+
+for (const playerCount of [2, 3, 4]) {
+  const ag = new AziGame({ playerCount, targetWins: 2, deckTheme: 'inferno' });
+  for (let i = 0; i < playerCount; i++) {
+    ag.setPlayer(i, { id: `ab${i}`, name: `Бот ${i + 1}`, isBot: true });
+  }
+  ag.startMatch();
+  let steps = 0;
+  while (ag.phase !== 'match_over' && steps < 400) {
+    steps++;
+    if (ag.phase === 'bidding' || ag.phase === 'play') {
+      const seat = ag.turnSeatIdx;
+      const act = chooseAziBotAction(ag, seat);
+      assert.ok(act, `Azi bot action required (${playerCount}p)`);
+      if (act.action === 'bid') ag.bid(seat, act.bidAction);
+      else if (act.action === 'play_card') ag.playCard(seat, act.cardId);
+    } else if (ag.phase === 'trick_result') {
+      ag.advanceAfterTrick();
+    } else if (ag.phase === 'round_over') {
+      ag.nextRound();
+    }
+  }
+  assert.equal(ag.phase, 'match_over', `Azi match must finish for ${playerCount} players`);
+  console.log(`✅ АЗИ (${playerCount} игрока, 27 карт): матч завершён за ${steps} шагов`);
+}

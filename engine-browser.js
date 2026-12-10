@@ -131,10 +131,12 @@
       const mode = options.mode === '2v2' ? '2v2' : '1v1';
       const handSize = [3, 4, 5].includes(Number(options.handSize)) ? Number(options.handSize) : 3;
       this.options = {
+        gameType: 'bura',
         mode,
         handSize,
         targetWins: Number(options.targetWins) || 3,
         showScore: options.showScore !== false,
+        deckTheme: options.deckTheme || 'classic',
       };
       this.playerCount = mode === '2v2' ? 4 : 2;
       this.players = [];

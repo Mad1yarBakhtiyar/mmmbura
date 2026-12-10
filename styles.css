@@ -499,3 +499,260 @@ select option { background: #10241c; color: #fff; }
   .card-center-suit { font-size: 1.65rem; }
   .card-rank { font-size: 0.92rem; }
 }
+
+/* === V3: Main Nav, Game Switcher, Deck Picker, Friends & DM, Ratings, Sprite Cards === */
+.main-nav {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.nav-tab {
+  padding: 10px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 29, 24, 0.78);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+.nav-tab:hover { border-color: rgba(234, 179, 8, 0.45); color: #fff; }
+.nav-tab.active {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.24), rgba(202, 138, 4, 0.18));
+  border-color: var(--gold);
+  color: var(--gold-light);
+}
+.nav-badge {
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.lobby-view { display: none; }
+.lobby-view.active { display: block; }
+
+.game-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.game-switch-btn {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+.game-switch-btn.active {
+  border-color: var(--gold);
+  background: rgba(234, 179, 8, 0.18);
+  box-shadow: 0 0 18px rgba(234, 179, 8, 0.18);
+}
+.gs-title { font-weight: 800; font-size: 0.98rem; color: var(--gold-light); }
+.gs-sub { font-size: 0.76rem; color: var(--text-muted); }
+
+/* Deck Picker */
+.deck-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.deck-option {
+  padding: 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+.deck-option.active {
+  border-color: var(--gold);
+  background: rgba(234, 179, 8, 0.2);
+  color: var(--gold-light);
+}
+.deck-preview {
+  width: 52px;
+  height: 74px;
+  border-radius: 7px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.deck-preview-classic {
+  background: #fffdf8;
+  color: #18181b;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  border: 1px solid #d6d3cb;
+}
+.deck-preview-fantasy {
+  background-image: url("./assets/decks/fantasy.jpg");
+  background-size: 1177.011% 476.033%;
+  background-position: 88.068% 92.308%;
+  background-repeat: no-repeat;
+}
+.deck-preview-inferno {
+  background-image: url("./assets/decks/inferno.jpg");
+  background-size: 1163.636% 464.516%;
+  background-position: 87.073% 94.712%;
+  background-repeat: no-repeat;
+}
+
+/* Sprite Cards on Table */
+.card.sprite-card {
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background-color: #111;
+  overflow: hidden;
+}
+.card.sprite-card .card-corner,
+.card.sprite-card .card-center-suit {
+  display: none;
+}
+.card.sprite-card .card-pts-tag {
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--gold-light);
+  border: 1px solid rgba(234, 179, 8, 0.4);
+  z-index: 2;
+}
+.card-back.sprite-back {
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+.card.azi-illegal {
+  opacity: 0.42;
+  filter: grayscale(0.45);
+  cursor: not-allowed !important;
+}
+.card.azi-illegal:hover {
+  transform: none !important;
+}
+
+/* Friends & Direct Messages */
+.friends-grid {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: 18px;
+}
+.section-mini-title {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+}
+.friend-row.active {
+  border-color: var(--gold);
+  background: rgba(234, 179, 8, 0.14);
+}
+.friend-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.dm-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 440px;
+  max-height: 540px;
+}
+.dm-invite-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.dm-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 4px;
+}
+.dm-bubble {
+  max-width: 82%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.88rem;
+  word-break: break-word;
+  align-self: flex-start;
+}
+.dm-bubble.me {
+  background: rgba(37, 99, 235, 0.34);
+  align-self: flex-end;
+}
+.dm-invite-card {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Ratings */
+.rating-game-tabs { display: flex; gap: 8px; }
+.bura-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+.sort-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.sort-pill.active {
+  background: rgba(234, 179, 8, 0.22);
+  border-color: var(--gold);
+  color: var(--gold-light);
+}
+
+@media (max-width: 900px) {
+  .friends-grid { grid-template-columns: 1fr; }
+}
