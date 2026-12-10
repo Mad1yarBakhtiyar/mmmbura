@@ -53,12 +53,14 @@
 
   class AziGame {
     constructor(options = {}) {
-      const playerCount = [2, 3, 4].includes(Number(options.playerCount)) ? Number(options.playerCount) : 3;
+      const playerCount = [2, 3, 4, 5, 6].includes(Number(options.playerCount)) ? Number(options.playerCount) : 3;
+      const turnTimeoutSec = Math.min(40, Math.max(10, Number(options.turnTimeoutSec) || 20));
       this.options = {
         gameType: 'azi',
         playerCount,
         targetWins: Number(options.targetWins) || 3,
         deckTheme: options.deckTheme || 'classic',
+        turnTimeoutSec,
         ante: 50,
       };
       this.playerCount = playerCount;

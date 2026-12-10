@@ -76,6 +76,7 @@
                   <select id="game-mode">
                     <option value="1v1" selected>1 на 1 (Дуэль)</option>
                     <option value="2v2">2 на 2 (Командная битва)</option>
+                    <option value="ffa4">4 игрока (Каждый сам за себя)</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -94,8 +95,10 @@
                   <label for="azi-players">Игроков в Ази</label>
                   <select id="azi-players">
                     <option value="2">2 игрока</option>
-                    <option value="3" selected>3 игрока (классика)</option>
+                    <option value="3" selected>3 игрока</option>
                     <option value="4">4 игрока</option>
+                    <option value="5">5 игроков</option>
+                    <option value="6">6 игроков</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -113,13 +116,24 @@
                     <option value="5">До 5 побед</option>
                   </select>
                 </div>
-                <div id="show-score-group" class="form-group">
-                  <label for="show-score">Подсчёт очков</label>
-                  <select id="show-score">
-                    <option value="true" selected>Показывать свои очки</option>
-                    <option value="false">По памяти (хардкор)</option>
+                <div class="form-group">
+                  <label for="turn-timeout">Время на ход</label>
+                  <select id="turn-timeout">
+                    <option value="10">10 секунд</option>
+                    <option value="15">15 секунд</option>
+                    <option value="20" selected>20 секунд</option>
+                    <option value="30">30 секунд</option>
+                    <option value="40">40 секунд</option>
                   </select>
                 </div>
+              </div>
+
+              <div id="show-score-group" class="form-group">
+                <label for="show-score">Подсчёт очков в Буре</label>
+                <select id="show-score">
+                  <option value="true" selected>Показывать свои очки</option>
+                  <option value="false">По памяти (хардкор)</option>
+                </select>
               </div>
 
               <!-- Deck Theme Picker -->
@@ -301,71 +315,36 @@
             </div>
           </div>
 
-          <!-- Top Seat -->
-          <div class="player-zone top-zone">
-            <div class="player-info" id="seat-top-info">
-              <div class="avatar" id="seat-top-avatar">👤</div>
-              <div>
-                <div class="player-name-row">
-                  <span id="seat-top-name">Соперник</span>
-                  <span id="seat-top-team" class="team-badge"></span>
-                  <span id="seat-top-turn" class="turn-tag hidden">Ходит</span>
+          <!-- Opponents Ring (dynamically renders 1 to 5 opponents smoothly!) -->
+          <div id="opponents-ring" class="opponents-ring"></div>
+
+          <!-- Center Play Zone -->
+          <div id="center-drop-zone" class="center-zone">
+            <div class="deck-area">
+              <div class="deck-stack" id="deck-stack">
+                <div id="trump-card-slot" class="trump-card-slot"></div>
+                <div id="deck-back" class="card-back deck-back">
+                  <span id="deck-count" class="deck-count">28</span>
                 </div>
-                <div class="player-stats" id="seat-top-stats"></div>
+              </div>
+              <div class="trump-label">
+                Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
               </div>
             </div>
-            <div id="seat-top-hand" class="hand opponent-hand"></div>
-          </div>
 
-          <!-- Middle Row -->
-          <div class="middle-row">
-            <div id="seat-left-zone" class="side-zone hidden">
-              <div class="player-info side-info">
-                <div class="avatar" id="seat-left-avatar">👤</div>
-                <div>
-                  <div class="player-name-row">
-                    <span id="seat-left-name">Слева</span>
-                    <span id="seat-left-turn" class="turn-tag hidden">Ходит</span>
-                  </div>
-                  <div class="player-stats" id="seat-left-stats"></div>
-                </div>
-              </div>
-              <div id="seat-left-hand" class="hand side-hand"></div>
-            </div>
-
-            <!-- Center Play Zone -->
-            <div class="center-zone">
-              <div class="deck-area">
-                <div class="deck-stack" id="deck-stack">
-                  <div id="trump-card-slot" class="trump-card-slot"></div>
-                  <div id="deck-back" class="card-back deck-back">
-                    <span id="deck-count" class="deck-count">28</span>
-                  </div>
-                </div>
-                <div class="trump-label">
-                  Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
-                </div>
-              </div>
-
-              <div class="trick-area">
+            <div class="trick-area">
+              <div class="status-timer-wrap">
                 <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
-                <div id="table-cards" class="table-cards"></div>
-                <div id="trick-outcome" class="trick-outcome hidden"></div>
-              </div>
-            </div>
-
-            <div id="seat-right-zone" class="side-zone hidden">
-              <div class="player-info side-info">
-                <div class="avatar" id="seat-right-avatar">👤</div>
-                <div>
-                  <div class="player-name-row">
-                    <span id="seat-right-name">Справа</span>
-                    <span id="seat-right-turn" class="turn-tag hidden">Ходит</span>
-                  </div>
-                  <div class="player-stats" id="seat-right-stats"></div>
+                <div id="turn-timer-box" class="turn-timer-box hidden">
+                  <span id="turn-timer-text">⏱ 20с</span>
+                  <div class="turn-timer-track"><div id="turn-timer-fill" class="turn-timer-fill"></div></div>
                 </div>
               </div>
-              <div id="seat-right-hand" class="hand side-hand"></div>
+              <div id="table-cards" class="table-cards"></div>
+              <div id="discard-drop-zone" class="discard-drop-zone hidden">
+                🙈 Перетащи сюда, чтобы скинуть втёмную
+              </div>
+              <div id="trick-outcome" class="trick-outcome hidden"></div>
             </div>
           </div>
 
@@ -429,6 +408,7 @@
           <div id="summary-scores" class="summary-scores"></div>
           <div id="summary-hands" class="summary-hands"></div>
           <div class="summary-actions">
+            <button id="btn-send-win-meme" class="btn btn-bura hidden" type="button">😈 Отправить мем всем!</button>
             <button id="btn-next-round" class="btn btn-gold btn-lg" type="button">Следующая партия</button>
             <button id="btn-rematch" class="btn btn-gold btn-lg hidden" type="button">Реванш</button>
             <button id="btn-summary-lobby" class="btn btn-ghost" type="button">В лобби</button>
@@ -495,6 +475,14 @@
     </div>
 
     <div id="toast-container" class="toast-container"></div>
+
+    <!-- FULL-SCREEN MEME POPUP OVERLAY (Bura & Victory taunt) -->
+    <div id="meme-overlay" class="meme-overlay hidden">
+      <div class="meme-box">
+        <div id="meme-caption" class="meme-caption"></div>
+        <img id="meme-img" class="meme-img" src="" alt="Мем" />
+      </div>
+    </div>
   </div>
 
   <script src="./supabase-config.js"></script>

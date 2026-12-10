@@ -10,7 +10,7 @@ vm.runInNewContext(code, sandbox);
 const { BuraGame, chooseBotAction, findWinningPairing } = sandbox.BuraCore;
 
 // 1. Test 1v1 and 2v2 across 3, 4, and 5 cards per hand
-for (const mode of ['1v1', '2v2']) {
+for (const mode of ['1v1', '2v2', 'ffa4']) {
   for (const handSize of [3, 4, 5]) {
     const g = new BuraGame({ mode, handSize, targetWins: 2 });
     for (let i = 0; i < g.playerCount; i++) {
@@ -84,7 +84,7 @@ const aziCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura
 vm.runInNewContext(aziCode, sandbox);
 const { AziGame, chooseAziBotAction } = sandbox.AziCore;
 
-for (const playerCount of [2, 3, 4]) {
+for (const playerCount of [2, 3, 4, 5, 6]) {
   const ag = new AziGame({ playerCount, targetWins: 2, deckTheme: 'inferno' });
   for (let i = 0; i < playerCount; i++) {
     ag.setPlayer(i, { id: `ab${i}`, name: `Бот ${i + 1}`, isBot: true });

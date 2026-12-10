@@ -1,5 +1,5 @@
 (() => {
-  const { BuraGame, chooseBotAction, findWinningPairing } = window.BuraCore;
+  const { BuraGame, chooseBotAction, findWinningPairing, canBeatSingle } = window.BuraCore;
   const { AziGame, chooseAziBotAction } = window.AziCore;
   const { applyCardSprite, applyBackSprite, DECK_THEMES } = window.BuraDecks;
   const BuraAuth = window.BuraAuth;
@@ -8,6 +8,9 @@
   const RANK_LABELS = { '6': '6', '7': '7', '8': '8', '9': '9', '10': '10', J: 'В', Q: 'Д', K: 'К', A: 'Т' };
   const ROOM_PREFIX = 'bura31-room-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  const BOT_DELAY_MS = 1350;
+  const TRICK_PAUSE_MS = 2600;
 
   const PEER_CONFIG = {
     debug: 0,
@@ -49,10 +52,17 @@
     osc.start(now);
     osc.stop(now + duration + 0.01);
   }
-  const playDealSound = (n = 3) => { for (let i = 0; i < Math.min(n, 5); i++) playTone(260 + i * 35, 0.045, 'triangle', 0.05, i * 0.07); };
-  const playThrowSound = () => { playTone(340, 0.06, 'triangle', 0.07); playTone(480, 0.05, 'sine', 0.04, 0.025); };
-  const playWinSound = () => { playTone(523.25, 0.12, 'triangle', 0.08, 0); playTone(659.25, 0.14, 'triangle', 0.08, 0.09); playTone(783.99, 0.2, 'triangle', 0.09, 0.18); };
-  const playLoseSound = () => { playTone(330, 0.14, 'sine', 0.07, 0); playTone(260, 0.2, 'sine', 0.07, 0.11); };
+  const playDealSound = (n = 3) => { for (let i = 0; i < Math.min(n, 5); i++) playTone(250 + i * 35, 0.055, 'triangle', 0.05, i * 0.1); };
+  const playThrowSound = () => { playTone(320, 0.07, 'triangle', 0.08); playTone(460, 0.06, 'sine', 0.05, 0.03); };
+  const playSlamSound = () => { playTone(190, 0.09, 'sawtooth', 0.08); playTone(520, 0.08, 'triangle', 0.07, 0.04); };
+  const playWinSound = () => { playTone(523.25, 0.14, 'triangle', 0.08, 0); playTone(659.25, 0.16, 'triangle', 0.08, 0.1); playTone(783.99, 0.24, 'triangle', 0.09, 0.2); };
+  const playLoseSound = () => { playTone(330, 0.14, 'sine', 0.07, 0); playTone(260, 0.22, 'sine', 0.07, 0.12); };
+  const playMemeSound = () => {
+    playTone(392, 0.12, 'sawtooth', 0.07, 0);
+    playTone(523.25, 0.14, 'sawtooth', 0.08, 0.1);
+    playTone(659.25, 0.16, 'triangle', 0.09, 0.2);
+    playTone(783.99, 0.3, 'triangle', 0.1, 0.3);
+  };
 
   function generateRoomCode() {
     let code = '';
@@ -94,6 +104,7 @@
   const handSizeSelect = $('hand-size');
   const aziPlayersSelect = $('azi-players');
   const targetWinsSelect = $('target-wins');
+  const turnTimeoutSelect = $('turn-timeout');
   const showScoreSelect = $('show-score');
   const joinCodeInput = $('join-code-input');
 
@@ -142,26 +153,9 @@
   const scoreTeam1Name = $('score-team1-name');
   const scoreTarget = $('score-target');
 
-  const seatTopAvatar = $('seat-top-avatar');
-  const seatTopName = $('seat-top-name');
-  const seatTopTeam = $('seat-top-team');
-  const seatTopTurn = $('seat-top-turn');
-  const seatTopStats = $('seat-top-stats');
-  const seatTopHand = $('seat-top-hand');
-
-  const seatLeftZone = $('seat-left-zone');
-  const seatLeftAvatar = $('seat-left-avatar');
-  const seatLeftName = $('seat-left-name');
-  const seatLeftTurn = $('seat-left-turn');
-  const seatLeftStats = $('seat-left-stats');
-  const seatLeftHand = $('seat-left-hand');
-
-  const seatRightZone = $('seat-right-zone');
-  const seatRightAvatar = $('seat-right-avatar');
-  const seatRightName = $('seat-right-name');
-  const seatRightTurn = $('seat-right-turn');
-  const seatRightStats = $('seat-right-stats');
-  const seatRightHand = $('seat-right-hand');
+  const opponentsRing = $('opponents-ring');
+  const centerDropZone = $('center-drop-zone');
+  const discardDropZone = $('discard-drop-zone');
 
   const deckBackEl = $('deck-back');
   const deckCountEl = $('deck-count');
@@ -169,6 +163,9 @@
   const trumpSuitBadge = $('trump-suit-badge');
 
   const statusBanner = $('status-banner');
+  const turnTimerBox = $('turn-timer-box');
+  const turnTimerText = $('turn-timer-text');
+  const turnTimerFill = $('turn-timer-fill');
   const tableCardsEl = $('table-cards');
   const trickOutcomeEl = $('trick-outcome');
 
@@ -198,9 +195,14 @@
   const summaryMessage = $('summary-message');
   const summaryScores = $('summary-scores');
   const summaryHands = $('summary-hands');
+  const btnSendWinMeme = $('btn-send-win-meme');
   const btnNextRound = $('btn-next-round');
   const btnRematch = $('btn-rematch');
   const rematchStatus = $('rematch-status');
+
+  const memeOverlay = $('meme-overlay');
+  const memeCaption = $('meme-caption');
+  const memeImg = $('meme-img');
 
   const authModal = $('auth-modal');
   const authModalTitle = $('auth-modal-title');
@@ -222,17 +224,17 @@
   // --- App State ---
   let currentUser = null;
   let authMode = 'login';
-  let selectedGameType = 'bura'; // 'bura' | 'azi'
+  let selectedGameType = 'bura';
   let selectedDeckTheme = localStorage.getItem('bura_deck_theme') || 'classic';
   let miniRatingGame = 'bura';
   let fullRatingGame = 'bura';
   let buraRatingSort = 'rating';
 
-  let activeFriend = null; // { id, username }
+  let activeFriend = null;
   let dmPollTimer = null;
 
   let netMode = null; // 'bot' | 'host' | 'guest'
-  let activeGameType = 'bura'; // 'bura' | 'azi'
+  let activeGameType = 'bura';
   let localGame = null;
   let peer = null;
   let guestConn = null;
@@ -242,9 +244,17 @@
   let gameState = null;
 
   let selectedCardIds = [];
+  let dragBeatMap = new Map(); // targetIdx -> card (for dragging cards directly onto opponent's cards!)
   let lastPhase = null;
   let lastDealSeq = 0;
   let lastPlaySeq = 0;
+  let lastBuraEventSeq = 0;
+  let lastTurnKey = '';
+  let turnDeadlineMs = 0;
+  let turnTimerInterval = null;
+  let memeHideTimer = null;
+  let winMemeSentForRound = false;
+
   let trickTimer = null;
   let botTimer = null;
   let rematchReady = new Set();
@@ -281,6 +291,42 @@
     setTimeout(() => el.remove(), 3800);
   }
 
+  // --- Full-screen Meme Overlay ---
+  function showMemeOverlay(memeType, captionText) {
+    if (memeHideTimer) { clearTimeout(memeHideTimer); memeHideTimer = null; }
+    memeImg.src = memeType === 'bura' ? './assets/memes/bura_meme.png' : './assets/memes/win_meme.png';
+    memeCaption.textContent = captionText || (memeType === 'bura' ? '🔥 МММ БУРА!' : '😈 ПОБЕДА!');
+    memeOverlay.classList.remove('hidden');
+    playMemeSound();
+    memeHideTimer = setTimeout(() => {
+      memeOverlay.classList.add('hidden');
+      memeHideTimer = null;
+    }, 3800);
+  }
+
+  memeOverlay.addEventListener('click', () => {
+    if (memeHideTimer) { clearTimeout(memeHideTimer); memeHideTimer = null; }
+    memeOverlay.classList.add('hidden');
+  });
+
+  function broadcastWinMeme() {
+    if (winMemeSentForRound) return;
+    winMemeSentForRound = true;
+    btnSendWinMeme.disabled = true;
+    btnSendWinMeme.textContent = '✓ Мем отправлен!';
+    const fromName = gameState?.me?.name || getPlayerName();
+    const caption = `😈 ${fromName} передаёт привет!`;
+    showMemeOverlay('win', caption);
+
+    if (netMode === 'host') {
+      for (const c of hostConns.values()) {
+        if (c.open) c.send({ type: 'meme_broadcast', meme: 'win', fromName });
+      }
+    } else if (netMode === 'guest' && guestConn && guestConn.open) {
+      guestConn.send({ type: 'meme_broadcast', meme: 'win', fromName });
+    }
+  }
+
   function getPlayerName() {
     const name = playerNameInput.value.trim().slice(0, 20) || 'Игрок';
     localStorage.setItem('bura_player_name', name);
@@ -289,21 +335,24 @@
 
   function getSelectedOptions(overrideGameType = null) {
     const gType = overrideGameType || selectedGameType;
+    const turnTimeoutSec = Number(turnTimeoutSelect.value) || 20;
     if (gType === 'azi') {
       return {
         gameType: 'azi',
         playerCount: Number(aziPlayersSelect.value) || 3,
         targetWins: Number(targetWinsSelect.value) || 3,
         deckTheme: selectedDeckTheme,
+        turnTimeoutSec,
       };
     }
     return {
       gameType: 'bura',
-      mode: gameModeSelect.value === '2v2' ? '2v2' : '1v1',
+      mode: gameModeSelect.value || '1v1',
       handSize: Number(handSizeSelect.value) || 4,
       targetWins: Number(targetWinsSelect.value) || 3,
       showScore: showScoreSelect.value === 'true',
       deckTheme: selectedDeckTheme,
+      turnTimeoutSec,
     };
   }
 
@@ -319,20 +368,89 @@
     viewPlay.classList.toggle('active', tab === 'play');
     viewFriends.classList.toggle('active', tab === 'friends');
     viewRatings.classList.toggle('active', tab === 'ratings');
-
-    if (tab === 'friends') {
-      refreshFriendsView();
-      startDmPolling();
-    } else {
-      stopDmPolling();
-    }
+    if (tab === 'friends') { refreshFriendsView(); startDmPolling(); } else stopDmPolling();
     if (tab === 'ratings') refreshFullLeaderboard();
+  }
+
+  // --- Turn Timer (10–40 sec) ---
+  function stopTurnTimer() {
+    if (turnTimerInterval) { clearInterval(turnTimerInterval); turnTimerInterval = null; }
+    turnTimerBox.classList.add('hidden');
+  }
+
+  function resetTurnTimerIfNeeded() {
+    if (!gameState) { stopTurnTimer(); return; }
+    const isAzi = gameState.gameType === 'azi';
+    const activePhase = isAzi
+      ? (gameState.phase === 'bidding' || gameState.phase === 'play')
+      : (gameState.phase === 'attack' || gameState.phase === 'defend');
+    if (!activePhase) {
+      lastTurnKey = '';
+      stopTurnTimer();
+      return;
+    }
+
+    const turnKey = `${gameState.roundNumber}_${gameState.phase}_${gameState.turnSeatIdx}_${gameState.table.lastPlaySeq}`;
+    if (turnKey !== lastTurnKey) {
+      lastTurnKey = turnKey;
+      const totalSec = gameState.options?.turnTimeoutSec || 20;
+      turnDeadlineMs = Date.now() + totalSec * 1000;
+      turnTimerBox.classList.remove('hidden');
+
+      if (turnTimerInterval) clearInterval(turnTimerInterval);
+      const tick = () => {
+        if (!gameState) { stopTurnTimer(); return; }
+        const remainMs = Math.max(0, turnDeadlineMs - Date.now());
+        const remainSec = Math.ceil(remainMs / 1000);
+        const pct = Math.max(0, Math.min(100, (remainMs / (totalSec * 1000)) * 100));
+        turnTimerText.textContent = `⏱ ${remainSec}с`;
+        turnTimerFill.style.width = `${pct}%`;
+        turnTimerFill.className = `turn-timer-fill${remainSec <= 4 ? ' danger' : remainSec <= 8 ? ' warn' : ''}`;
+
+        if (remainMs <= 0) {
+          stopTurnTimer();
+          handleTurnTimeout();
+        }
+      };
+      tick();
+      turnTimerInterval = setInterval(tick, 200);
+    }
+  }
+
+  function handleTurnTimeout() {
+    if (!localGame || (netMode !== 'bot' && netMode !== 'host')) return;
+    const seatIdx = localGame.turnSeatIdx;
+    try {
+      if (activeGameType === 'azi') {
+        if (localGame.phase === 'bidding') {
+          localGame.bid(seatIdx, localGame.currentBet > 0 ? 'fold' : 'call');
+        } else if (localGame.phase === 'play') {
+          const dec = chooseAziBotAction(localGame, seatIdx);
+          if (dec?.cardId) {
+            localGame.playCard(seatIdx, dec.cardId);
+            if (localGame.phase === 'trick_result') scheduleTrickAdvance();
+          }
+        }
+      } else {
+        const hand = localGame.players[seatIdx]?.hand || [];
+        if (localGame.phase === 'attack' && hand.length > 0) {
+          localGame.attack(seatIdx, [hand[0].id]);
+        } else if (localGame.phase === 'defend') {
+          const n = localGame.table.attackCount;
+          const ids = hand.slice(0, n).map((c) => c.id);
+          localGame.defend(seatIdx, ids, 'discard');
+          if (localGame.phase === 'trick_result') scheduleTrickAdvance();
+        }
+      }
+      showToast(`⏱ Время вышло — автоход за ${localGame.players[seatIdx].name}`);
+      syncAuthoritativeState();
+      maybeScheduleBotTurn();
+    } catch (e) { console.error(e); }
   }
 
   // --- Auth & Leaderboards ---
   async function refreshUserAndLeaderboards() {
     try { currentUser = await BuraAuth.getCurrentUser(); } catch { currentUser = null; }
-
     if (currentUser) {
       userPill.classList.remove('hidden');
       btnOpenAuth.classList.add('hidden');
@@ -344,7 +462,6 @@
       userPill.classList.add('hidden');
       btnOpenAuth.classList.remove('hidden');
     }
-
     await Promise.all([refreshMiniLeaderboard(), refreshFullLeaderboard(), refreshFriendsBadge()]);
   }
 
@@ -370,12 +487,7 @@
           <div class="lb-score">🔥 ${p.azi_wins || 0} побед</div>
         `;
       } else {
-        const primary =
-          sortBy === 'wins'
-            ? `🏆 ${p.wins} побед`
-            : sortBy === 'total_points'
-            ? `⭐ ${p.total_points} очк.`
-            : `⚡ ${p.rating} рейт.`;
+        const primary = sortBy === 'wins' ? `🏆 ${p.wins} побед` : sortBy === 'total_points' ? `⭐ ${p.total_points} очк.` : `⚡ ${p.rating} рейт.`;
         row.innerHTML = `
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
@@ -393,41 +505,26 @@
 
   async function refreshMiniLeaderboard() {
     try {
-      const list = miniRatingGame === 'azi'
-        ? await BuraAuth.getAziLeaderboard(10)
-        : await BuraAuth.getBuraLeaderboard('rating', 10);
+      const list = miniRatingGame === 'azi' ? await BuraAuth.getAziLeaderboard(10) : await BuraAuth.getBuraLeaderboard('rating', 10);
       renderLeaderboardItems(miniLeaderboardList, list, miniRatingGame, 'rating');
-    } catch (err) {
-      miniLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
-    }
+    } catch (err) { miniLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`; }
   }
 
   async function refreshFullLeaderboard() {
     buraSortBar.classList.toggle('hidden', fullRatingGame !== 'bura');
     try {
-      const list = fullRatingGame === 'azi'
-        ? await BuraAuth.getAziLeaderboard(30)
-        : await BuraAuth.getBuraLeaderboard(buraRatingSort, 30);
+      const list = fullRatingGame === 'azi' ? await BuraAuth.getAziLeaderboard(30) : await BuraAuth.getBuraLeaderboard(buraRatingSort, 30);
       renderLeaderboardItems(fullLeaderboardList, list, fullRatingGame, buraRatingSort);
-    } catch (err) {
-      fullLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
-    }
+    } catch (err) { fullLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`; }
   }
 
   // --- Friends & DM Chat ---
   async function refreshFriendsBadge() {
-    if (!currentUser || !BuraAuth.isCloud) {
-      friendsBadge.classList.add('hidden');
-      return;
-    }
+    if (!currentUser || !BuraAuth.isCloud) { friendsBadge.classList.add('hidden'); return; }
     try {
       const { incoming } = await BuraAuth.getFriendships();
-      if (incoming.length > 0) {
-        friendsBadge.textContent = String(incoming.length);
-        friendsBadge.classList.remove('hidden');
-      } else {
-        friendsBadge.classList.add('hidden');
-      }
+      if (incoming.length > 0) { friendsBadge.textContent = String(incoming.length); friendsBadge.classList.remove('hidden'); }
+      else friendsBadge.classList.add('hidden');
     } catch {}
   }
 
@@ -448,10 +545,7 @@
           const row = document.createElement('div');
           row.className = 'friend-row';
           row.innerHTML = `
-            <div>
-              <div class="lb-name">${escapeHtml(req.username)}</div>
-              <div class="lb-sub">Хочет добавить вас в друзья</div>
-            </div>
+            <div><div class="lb-name">${escapeHtml(req.username)}</div><div class="lb-sub">Хочет добавить вас в друзья</div></div>
             <div class="friend-actions">
               <button class="btn btn-success btn-xs btn-accept" type="button">Принять</button>
               <button class="btn btn-ghost btn-xs btn-decline" type="button">✕</button>
@@ -481,19 +575,13 @@
           const row = document.createElement('div');
           row.className = `friend-row${activeFriend && activeFriend.id === fr.id ? ' active' : ''}`;
           row.innerHTML = `
-            <div>
-              <div class="lb-name">👤 ${escapeHtml(fr.username)}</div>
-              <div class="lb-sub">Бура: ${fr.wins || 0}W/${fr.losses || 0}L • Ази: ${fr.azi_wins || 0}W</div>
-            </div>
+            <div><div class="lb-name">👤 ${escapeHtml(fr.username)}</div><div class="lb-sub">Бура: ${fr.wins || 0}W/${fr.losses || 0}L • Ази: ${fr.azi_wins || 0}W</div></div>
             <div class="friend-actions">
-              <button class="btn btn-primary btn-xs btn-open-dm" type="button">Чат</button>
-              <button class="btn btn-ghost btn-xs btn-del-fr" type="button" title="Удалить">✕</button>
+              <button class="btn btn-primary btn-xs" type="button">Чат</button>
+              <button class="btn btn-ghost btn-xs btn-del-fr" type="button">✕</button>
             </div>
           `;
-          row.addEventListener('click', (e) => {
-            if (e.target.closest('.btn-del-fr')) return;
-            openDmWithFriend(fr);
-          });
+          row.addEventListener('click', (e) => { if (!e.target.closest('.btn-del-fr')) openDmWithFriend(fr); });
           row.querySelector('.btn-del-fr').addEventListener('click', async (e) => {
             e.stopPropagation();
             await BuraAuth.removeFriend(fr.friendshipId);
@@ -503,9 +591,7 @@
           friendsListEl.appendChild(row);
         }
       }
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    } catch (err) { showToast(err.message, true); }
   }
 
   async function openDmWithFriend(friend) {
@@ -533,35 +619,19 @@
         let html = `<div>${escapeHtml(m.content)}</div>`;
         if (m.invite_code) {
           const gLabel = m.invite_game === 'azi' ? '🔥 Ази' : '🃏 Бура';
-          html += `
-            <div class="dm-invite-card">
-              <span>${gLabel} • Код: <strong>${escapeHtml(m.invite_code)}</strong></span>
-              <button class="btn btn-gold btn-xs btn-join-invite" type="button">Войти</button>
-            </div>
-          `;
+          html += `<div class="dm-invite-card"><span>${gLabel} • Код: <strong>${escapeHtml(m.invite_code)}</strong></span><button class="btn btn-gold btn-xs btn-join-invite" type="button">Войти</button></div>`;
         }
         b.innerHTML = html;
-        const joinBtn = b.querySelector('.btn-join-invite');
-        if (joinBtn) {
-          joinBtn.addEventListener('click', () => joinFriendRoom(m.invite_code));
-        }
+        const jb = b.querySelector('.btn-join-invite');
+        if (jb) jb.addEventListener('click', () => joinFriendRoom(m.invite_code));
         dmMessagesEl.appendChild(b);
       }
       dmMessagesEl.scrollTop = dmMessagesEl.scrollHeight;
     } catch {}
   }
 
-  function startDmPolling() {
-    stopDmPolling();
-    dmPollTimer = setInterval(() => {
-      if (activeFriend) loadDmMessages();
-      refreshFriendsBadge();
-    }, 4000);
-  }
-
-  function stopDmPolling() {
-    if (dmPollTimer) { clearInterval(dmPollTimer); dmPollTimer = null; }
-  }
+  function startDmPolling() { stopDmPolling(); dmPollTimer = setInterval(() => { if (activeFriend) loadDmMessages(); refreshFriendsBadge(); }, 4000); }
+  function stopDmPolling() { if (dmPollTimer) { clearInterval(dmPollTimer); dmPollTimer = null; } }
 
   async function inviteFriendToGame(gameType) {
     if (!activeFriend) return;
@@ -569,21 +639,16 @@
     if (!code) return;
     const label = gameType === 'azi' ? 'Ази (27 карт)' : 'Буру';
     try {
-      await BuraAuth.sendDirectMessage(
-        activeFriend.id,
-        `Погнали в ${label}! Заходи в комнату ${code}`,
-        { inviteCode: code, inviteGame: gameType }
-      );
+      await BuraAuth.sendDirectMessage(activeFriend.id, `Погнали в ${label}! Заходи в комнату ${code}`, { inviteCode: code, inviteGame: gameType });
       showToast(`Приглашение отправлено другу ${activeFriend.username}!`);
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    } catch (err) { showToast(err.message, true); }
   }
 
-  // --- Network & Game Session ---
+  // --- Network & Game Lifecycle ---
   function clearTimers() {
     if (trickTimer) { clearTimeout(trickTimer); trickTimer = null; }
     if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+    stopTurnTimer();
   }
 
   function cleanupNetwork() {
@@ -601,9 +666,13 @@
     lastPhase = null;
     lastDealSeq = 0;
     lastPlaySeq = 0;
+    lastBuraEventSeq = 0;
+    lastTurnKey = '';
     selectedCardIds = [];
+    dragBeatMap.clear();
     matchStatsRecorded = false;
     buraCountThisMatch = 0;
+    winMemeSentForRound = false;
   }
 
   function leaveToLobby(toastMsg = null, isError = false) {
@@ -622,21 +691,16 @@
     if (!localGame) return;
     gameState = localGame.getStateForPlayer(0);
     renderGame();
-
     if (netMode === 'host') {
       for (const [seatIdx, c] of hostConns.entries()) {
-        if (c && c.open) {
-          c.send({ type: 'game_state', roomCode: currentRoomCode, state: localGame.getStateForPlayer(seatIdx) });
-        }
+        if (c && c.open) c.send({ type: 'game_state', roomCode: currentRoomCode, state: localGame.getStateForPlayer(seatIdx) });
       }
     }
   }
 
   function broadcastLobbyRoster() {
     renderWaitingRoster();
-    for (const c of hostConns.values()) {
-      if (c && c.open) c.send({ type: 'waiting_roster', roster: lobbySeats, roomCode: currentRoomCode });
-    }
+    for (const c of hostConns.values()) if (c && c.open) c.send({ type: 'waiting_roster', roster: lobbySeats, roomCode: currentRoomCode });
   }
 
   function scheduleTrickAdvance() {
@@ -647,7 +711,7 @@
       localGame.advanceAfterTrick();
       syncAuthoritativeState();
       maybeScheduleBotTurn();
-    }, 1450);
+    }, TRICK_PAUSE_MS);
   }
 
   function maybeScheduleBotTurn() {
@@ -691,7 +755,7 @@
         syncAuthoritativeState();
         maybeScheduleBotTurn();
       } catch (err) { console.error(err); }
-    }, 700);
+    }, BOT_DELAY_MS);
   }
 
   function handleAuthoritativeAction(seatIdx, msg) {
@@ -756,10 +820,7 @@
     } catch (err) {
       const errMsg = err?.message || 'Ошибка хода';
       if (seatIdx === 0) showToast(errMsg, true);
-      else {
-        const c = hostConns.get(seatIdx);
-        if (c && c.open) c.send({ type: 'error', message: errMsg });
-      }
+      else { const c = hostConns.get(seatIdx); if (c && c.open) c.send({ type: 'error', message: errMsg }); }
     }
   }
 
@@ -790,20 +851,17 @@
   }
 
   function dispatchMyAction(msg) {
-    if (netMode === 'bot' || netMode === 'host') {
-      handleAuthoritativeAction(0, msg);
-    } else if (netMode === 'guest') {
+    dragBeatMap.clear();
+    if (netMode === 'bot' || netMode === 'host') handleAuthoritativeAction(0, msg);
+    else if (netMode === 'guest') {
       if (guestConn && guestConn.open) {
         if (msg.type === 'declare_bura') buraCountThisMatch += 1;
         if (msg.type === 'rematch') { matchStatsRecorded = false; buraCountThisMatch = 0; }
         guestConn.send(msg);
-      } else {
-        showToast('Соединение с комнатой потеряно', true);
-      }
+      } else showToast('Соединение потеряно', true);
     }
   }
 
-  // --- Start Bot Game (Bura or Azi) ---
   function startBotGame() {
     cleanupNetwork();
     netMode = 'bot';
@@ -814,7 +872,7 @@
 
     localGame = activeGameType === 'azi' ? new AziGame(opts) : new BuraGame(opts);
     localGame.setPlayer(0, { id: 'me', name: getPlayerName(), isBot: false });
-    const botNames = ['Бот Азамат', 'Бот Мастер', 'Бот Тимур'];
+    const botNames = ['Бот Азамат', 'Бот Мастер', 'Бот Тимур', 'Бот Арман', 'Бот Дамир'];
     for (let i = 1; i < localGame.playerCount; i++) {
       const label = activeGameType === 'bura' && opts.mode === '2v2' && i === 2 ? 'Напарник Бот' : botNames[(i - 1) % botNames.length];
       localGame.setPlayer(i, { id: `bot${i}`, name: label, isBot: true });
@@ -824,13 +882,8 @@
     maybeScheduleBotTurn();
   }
 
-  // --- Create P2P Friend Room (Bura or Azi) ---
   function createFriendRoom(overrideGameType = null) {
-    if (typeof window.Peer === 'undefined') {
-      showToast('Не удалось загрузить PeerJS. Проверьте интернет или играйте с Ботом.', true);
-      return null;
-    }
-
+    if (typeof window.Peer === 'undefined') { showToast('Не удалось загрузить PeerJS.', true); return null; }
     cleanupNetwork();
     stopDmPolling();
     netMode = 'host';
@@ -855,9 +908,9 @@
     }
 
     waitingTitle.textContent = activeGameType === 'azi'
-      ? `Комната АЗИ (${totalSeats} игрока) — ждём друзей`
-      : (opts.mode === '2v2' ? 'Комната БУРА 2×2 — ждём друзей' : 'Комната БУРА 1×1 — ждём друга');
-    waitingSubtitle.textContent = 'Отправьте код комнаты или ссылку друзьям:';
+      ? `Комната АЗИ (${totalSeats} чел.) — ждём друзей`
+      : (opts.mode === '2v2' ? 'Комната БУРА 2×2 — ждём друзей' : opts.mode === 'ffa4' ? 'Комната БУРА (4 сам за себя)' : 'Комната БУРА 1×1');
+    waitingSubtitle.textContent = 'Отправьте код или ссылку друзьям:';
     btnStartWithBots.classList.toggle('hidden', totalSeats <= 2);
 
     gameState = localGame.getStateForPlayer(0);
@@ -894,17 +947,19 @@
             syncAuthoritativeState();
             maybeScheduleBotTurn();
           }
+        } else if (data.type === 'meme_broadcast') {
+          showMemeOverlay(data.meme, `😈 ${data.fromName} передаёт привет!`);
+          for (const [otherSeat, c] of hostConns.entries()) {
+            if (otherSeat !== seatIdx && c.open) c.send(data);
+          }
         } else if (data.type === 'chat') {
           const text = String(data.text || '').trim().slice(0, 120);
           if (!text) return;
           const fromName = localGame.players[seatIdx].name;
           appendChatMessage(fromName, text, false);
           for (const c of hostConns.values()) if (c.open) c.send({ type: 'chat', fromName, text, senderSeat: seatIdx });
-        } else if (data.type === 'leave') {
-          handleGuestDisconnect(seatIdx);
-        } else {
-          handleAuthoritativeAction(seatIdx, data);
-        }
+        } else if (data.type === 'leave') handleGuestDisconnect(seatIdx);
+        else handleAuthoritativeAction(seatIdx, data);
       });
       incoming.on('close', () => handleGuestDisconnect(seatIdx));
     });
@@ -913,7 +968,6 @@
       if (err.type === 'unavailable-id') createFriendRoom(overrideGameType);
       else showToast(`Ошибка сети: ${err.type || err.message}`, true);
     });
-
     return currentRoomCode;
   }
 
@@ -924,28 +978,23 @@
       const slot = lobbySeats.find((s) => s.seatIdx === seatIdx);
       if (slot) { slot.connected = false; slot.name = 'Ожидание…'; }
       broadcastLobbyRoster();
-      showToast('Игрок вышел из комнаты');
     } else if (localGame.playerCount > 2) {
       localGame.players[seatIdx].isBot = true;
       localGame.players[seatIdx].name += ' (Бот)';
       showToast('Игрок отключился — его заменил Бот');
       syncAuthoritativeState();
       maybeScheduleBotTurn();
-    } else {
-      leaveToLobby('Соперник покинул стол', true);
-    }
+    } else leaveToLobby('Соперник покинул стол', true);
   }
 
   function startHostRoomWithBots() {
     if (netMode !== 'host' || !localGame || localGame.phase !== 'waiting') return;
-    const botNames = ['Бот Мастер', 'Бот Азамат', 'Бот Тимур'];
+    const botNames = ['Бот Мастер', 'Бот Азамат', 'Бот Тимур', 'Бот Арман', 'Бот Дамир'];
     let b = 0;
     for (const slot of lobbySeats) {
       if (!slot.connected) {
         const bName = botNames[b++ % botNames.length];
-        slot.connected = true;
-        slot.isBot = true;
-        slot.name = bName;
+        slot.connected = true; slot.isBot = true; slot.name = bName;
         localGame.setPlayer(slot.seatIdx, { id: `bot_${slot.seatIdx}`, name: bName, isBot: true });
       }
     }
@@ -955,10 +1004,7 @@
   }
 
   function joinFriendRoom(rawCode) {
-    if (typeof window.Peer === 'undefined') {
-      showToast('Не удалось загрузить PeerJS. Проверьте интернет.', true);
-      return;
-    }
+    if (typeof window.Peer === 'undefined') { showToast('Не удалось загрузить PeerJS.', true); return; }
     const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 4) { showToast('Введите 5-значный код комнаты', true); return; }
 
@@ -979,17 +1025,12 @@
 
     peer = new window.Peer(undefined, PEER_CONFIG);
     const connectTimeout = setTimeout(() => {
-      if (netMode === 'guest' && (!guestConn || !guestConn.open)) {
-        leaveToLobby(`Не удалось подключиться к комнате ${code}. Проверьте код!`, true);
-      }
+      if (netMode === 'guest' && (!guestConn || !guestConn.open)) leaveToLobby(`Не удалось подключиться к ${code}`, true);
     }, 12000);
 
     peer.on('open', () => {
       guestConn = peer.connect(ROOM_PREFIX + code, { reliable: true });
-      guestConn.on('open', () => {
-        clearTimeout(connectTimeout);
-        guestConn.send({ type: 'hello', name: getPlayerName() });
-      });
+      guestConn.on('open', () => { clearTimeout(connectTimeout); guestConn.send({ type: 'hello', name: getPlayerName() }); });
       guestConn.on('data', (data) => {
         if (!data || typeof data !== 'object') return;
         if (data.type === 'waiting_roster') {
@@ -1000,24 +1041,22 @@
           gameState = data.state;
           activeGameType = gameState.gameType === 'azi' ? 'azi' : 'bura';
           renderGame();
+        } else if (data.type === 'meme_broadcast') {
+          showMemeOverlay(data.meme, `😈 ${data.fromName} передаёт привет!`);
         } else if (data.type === 'rematch_waiting') {
           rematchStatus.textContent = data.text || 'Ожидание реванша…';
           rematchStatus.classList.remove('hidden');
         } else if (data.type === 'chat') {
           appendChatMessage(data.fromName, data.text, gameState && data.senderSeat === gameState.mySeatIdx);
-        } else if (data.type === 'error') {
-          showToast(data.message || 'Ошибка', true);
-        } else if (data.type === 'leave') {
-          leaveToLobby('Хост закрыл комнату', true);
-        }
+        } else if (data.type === 'error') showToast(data.message || 'Ошибка', true);
+        else if (data.type === 'leave') leaveToLobby('Хост закрыл комнату', true);
       });
       guestConn.on('close', () => { clearTimeout(connectTimeout); if (netMode === 'guest') leaveToLobby('Соединение разорвано', true); });
     });
 
     peer.on('error', (err) => {
       clearTimeout(connectTimeout);
-      if (err.type === 'peer-unavailable') leaveToLobby(`Комната ${code} не найдена!`, true);
-      else leaveToLobby(`Ошибка подключения: ${err.type || err.message}`, true);
+      leaveToLobby(err.type === 'peer-unavailable' ? `Комната ${code} не найдена!` : `Ошибка: ${err.type || err.message}`, true);
     });
   }
 
@@ -1034,11 +1073,11 @@
     }
   }
 
-  // --- Card Rendering (with custom Deck Themes!) ---
+  // --- Card Rendering + Real Drag-and-Drop ---
   const isRedSuit = (suit) => suit === 'hearts' || suit === 'diamonds';
   const currentDeckTheme = () => gameState?.options?.deckTheme || selectedDeckTheme || 'classic';
 
-  function createCardElement(card, { trumpSuit = null, selectable = false, selectedOrder = 0, showPoints = true, dealDelayMs = null, throwAnim = false, illegal = false, onClick = null } = {}) {
+  function createCardElement(card, { trumpSuit = null, selectable = false, selectedOrder = 0, showPoints = true, dealDelayMs = null, throwAnim = false, illegal = false, onClick = null, draggable = false } = {}) {
     const el = document.createElement('div');
     el.className = 'card';
     if (isRedSuit(card.suit)) el.classList.add('red');
@@ -1048,9 +1087,7 @@
     if (dealDelayMs !== null) { el.classList.add('card-deal-anim'); el.style.animationDelay = `${dealDelayMs}ms`; }
     if (throwAnim) el.classList.add('card-throw-anim');
 
-    const themeId = currentDeckTheme();
-    const usedSprite = applyCardSprite(el, themeId, card);
-
+    const usedSprite = applyCardSprite(el, currentDeckTheme(), card);
     const rankText = RANK_LABELS[card.rank] || card.rank;
     const suitSym = SUIT_SYMBOLS[card.suit] || '';
 
@@ -1064,7 +1101,9 @@
       ${showPoints && card.points > 0 ? `<span class="card-pts-tag">+${card.points}</span>` : ''}
     `;
 
-    if (selectable && !illegal) {
+    if (draggable && selectable && !illegal) {
+      attachCardDrag(el, card, onClick);
+    } else if (selectable && !illegal) {
       el.addEventListener('click', () => (onClick ? onClick(card) : handleBuraCardClick(card)));
     }
     return el;
@@ -1077,6 +1116,160 @@
     if (dealDelayMs !== null) { el.classList.add('card-deal-anim'); el.style.animationDelay = `${dealDelayMs}ms`; }
     if (throwAnim) el.classList.add('card-throw-anim');
     return el;
+  }
+
+  // Smooth Pointer Drag-and-Drop (works on Desktop Mouse & Mobile Touch!)
+  function attachCardDrag(cardEl, card, clickCallback) {
+    cardEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (!gameState || !gameState.isMyTurn) return;
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let ghost = null;
+      let hoveredSlot = null;
+
+      const clearHighlights = () => {
+        centerDropZone.classList.remove('drop-table-active');
+        discardDropZone.classList.remove('drop-hover');
+        document.querySelectorAll('.table-card-slot').forEach((s) => {
+          s.classList.remove('drop-target-valid', 'drop-target-invalid');
+        });
+      };
+
+      const onMove = (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 9) {
+          dragging = true;
+          cardEl.classList.add('dragging-source');
+          ghost = cardEl.cloneNode(true);
+          ghost.classList.remove('dragging-source', 'selected', 'card-deal-anim');
+          ghost.classList.add('drag-ghost');
+          ghost.style.width = `${cardEl.offsetWidth}px`;
+          ghost.style.height = `${cardEl.offsetHeight}px`;
+          document.body.appendChild(ghost);
+          if (gameState.gameType === 'bura' && gameState.phase === 'defend') {
+            discardDropZone.classList.remove('hidden');
+          }
+        }
+        if (!dragging || !ghost) return;
+
+        ghost.style.left = `${ev.clientX}px`;
+        ghost.style.top = `${ev.clientY}px`;
+        clearHighlights();
+        hoveredSlot = null;
+
+        const elUnder = document.elementFromPoint(ev.clientX, ev.clientY);
+        if (!elUnder) return;
+
+        const isAzi = gameState.gameType === 'azi';
+        if (isAzi || gameState.phase === 'attack') {
+          if (elUnder.closest('#center-drop-zone')) {
+            centerDropZone.classList.add('drop-table-active');
+          }
+        } else if (gameState.phase === 'defend') {
+          const disc = elUnder.closest('#discard-drop-zone');
+          if (disc) {
+            discardDropZone.classList.add('drop-hover');
+            return;
+          }
+          const slot = elUnder.closest('.table-card-slot[data-target-idx]');
+          if (slot) {
+            const targetIdx = Number(slot.dataset.targetIdx);
+            const targetCard = gameState.table.currentWinningCards[targetIdx];
+            if (targetCard && !dragBeatMap.has(targetIdx)) {
+              const beats = canBeatSingle(card, targetCard, gameState.trumpSuit);
+              slot.classList.add(beats ? 'drop-target-valid' : 'drop-target-invalid');
+              hoveredSlot = { slot, targetIdx, beats };
+            }
+          }
+        }
+      };
+
+      const onUp = (ev) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+
+        if (!dragging) {
+          // It was a tap/click!
+          if (clickCallback) clickCallback(card);
+          else handleBuraCardClick(card);
+          return;
+        }
+
+        cardEl.classList.remove('dragging-source');
+        if (ghost) ghost.remove();
+        clearHighlights();
+
+        const elUnder = document.elementFromPoint(ev.clientX, ev.clientY);
+        const isAzi = gameState.gameType === 'azi';
+
+        if (isAzi && gameState.phase === 'play') {
+          if (elUnder && elUnder.closest('#center-drop-zone')) {
+            dispatchMyAction({ type: 'azi_play', cardId: card.id });
+          }
+          return;
+        }
+
+        if (!isAzi && gameState.phase === 'attack') {
+          if (elUnder && elUnder.closest('#center-drop-zone')) {
+            // If player already selected multiple cards of the same suit including this card, throw all of them!
+            if (selectedCardIds.includes(card.id) && selectedCardIds.length > 1) {
+              dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] });
+              selectedCardIds = [];
+            } else {
+              dispatchMyAction({ type: 'attack', cardIds: [card.id] });
+              selectedCardIds = [];
+            }
+          }
+          return;
+        }
+
+        if (!isAzi && gameState.phase === 'defend') {
+          const needed = gameState.table.attackCount;
+          if (elUnder && elUnder.closest('#discard-drop-zone')) {
+            if (needed === 1) {
+              dispatchMyAction({ type: 'defend', cardIds: [card.id], mode: 'discard' });
+              selectedCardIds = [];
+            } else {
+              if (!selectedCardIds.includes(card.id)) selectedCardIds.push(card.id);
+              if (selectedCardIds.length >= needed) {
+                dispatchMyAction({ type: 'defend', cardIds: selectedCardIds.slice(0, needed), mode: 'discard' });
+                selectedCardIds = [];
+              } else {
+                showToast(`Выберите ещё ${needed - selectedCardIds.length} карт(ы) для сброса`);
+                renderBuraHandAndActions(false);
+              }
+            }
+            return;
+          }
+
+          if (hoveredSlot && hoveredSlot.beats) {
+            playSlamSound();
+            dragBeatMap.set(hoveredSlot.targetIdx, card);
+            if (dragBeatMap.size >= needed) {
+              const orderedIds = [];
+              for (let i = 0; i < needed; i++) orderedIds.push(dragBeatMap.get(i).id);
+              dragBeatMap.clear();
+              selectedCardIds = [];
+              dispatchMyAction({ type: 'defend', cardIds: orderedIds, mode: 'beat' });
+            } else {
+              renderGameTableCards(false);
+              renderBuraHandAndActions(false);
+            }
+          } else if (hoveredSlot && !hoveredSlot.beats) {
+            showToast('Эта карта не бьёт карту соперника! Перетащи в «Скинуть втёмную» или возьми карту старше.', true);
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
   }
 
   function handleBuraCardClick(card) {
@@ -1104,7 +1297,8 @@
   }
 
   function renderBuraHandAndActions(animateDeal = false) {
-    const hand = gameState.me.hand || [];
+    const usedByDrag = new Set([...dragBeatMap.values()].map((c) => c.id));
+    const hand = (gameState.me.hand || []).filter((c) => !usedByDrag.has(c.id));
     const handIdSet = new Set(hand.map((c) => c.id));
     selectedCardIds = selectedCardIds.filter((id) => handIdSet.has(id));
 
@@ -1115,14 +1309,16 @@
       myHandEl.appendChild(createCardElement(card, {
         trumpSuit: gameState.trumpSuit,
         selectable: canSelect,
+        draggable: canSelect,
         selectedOrder: selIdx !== -1 ? selIdx + 1 : 0,
-        dealDelayMs: animateDeal ? i * 80 : null,
+        dealDelayMs: animateDeal ? i * 95 : null,
       }));
     });
 
     const isAttack = gameState.phase === 'attack' && gameState.isMyTurn;
     const isDefend = gameState.phase === 'defend' && gameState.isMyTurn;
 
+    discardDropZone.classList.toggle('hidden', !isDefend);
     btnAttack.classList.toggle('hidden', !isAttack);
     btnBeat.classList.toggle('hidden', !isDefend);
     btnDiscard.classList.toggle('hidden', !isDefend);
@@ -1135,7 +1331,7 @@
     const selectedCards = selectedCardIds.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
     if (isAttack) {
       btnAttack.disabled = selectedCards.length < 1;
-      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Выберите карты для хода';
+      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Перетащи карту или выбери';
     }
     if (isDefend) {
       const needed = gameState.table.attackCount;
@@ -1144,13 +1340,11 @@
       const partnerWinning = gameState.options.mode === '2v2' && gameState.table.currentWinningTeam === gameState.myTeamIdx;
 
       btnBeat.disabled = !beats;
-      btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить';
+      btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить (перетащи на карту)';
       btnDiscard.disabled = !exactCount;
       btnDiscard.textContent = !exactCount
-        ? `Выберите ${needed} карт(ы)`
-        : partnerWinning
-        ? `🤝 Дать очки напарнику (${needed})`
-        : `🙈 Скинуть втёмную (${needed})`;
+        ? `Выбери ${needed} карт(ы) для сброса`
+        : partnerWinning ? `🤝 Дать очки напарнику (${needed})` : `🙈 Скинуть втёмную (${needed})`;
     }
   }
 
@@ -1159,15 +1353,17 @@
     const legalSet = new Set(gameState.me.legalCardIds || []);
     const canPlay = gameState.phase === 'play' && gameState.isMyTurn && !gameState.me.folded;
 
+    discardDropZone.classList.add('hidden');
     myHandEl.innerHTML = '';
     hand.forEach((card, i) => {
       const isLegal = !canPlay || legalSet.has(card.id);
       myHandEl.appendChild(createCardElement(card, {
         trumpSuit: gameState.trumpSuit,
         selectable: canPlay,
+        draggable: canPlay && isLegal,
         illegal: canPlay && !isLegal,
         showPoints: false,
-        dealDelayMs: animateDeal ? i * 80 : null,
+        dealDelayMs: animateDeal ? i * 95 : null,
         onClick: (c) => dispatchMyAction({ type: 'azi_play', cardId: c.id }),
       }));
     });
@@ -1189,148 +1385,61 @@
     }
   }
 
-  function renderSeatGeneric(seat, els, { isBura2v2 = false, isAzi = false, animateDeal = false }) {
-    els.avatarEl.textContent = seat.isBot ? '🤖' : '👤';
-    els.nameEl.textContent = seat.name;
-    els.turnEl.classList.toggle('hidden', !seat.isTurn);
+  function renderOpponentsRing(isAzi, isBura2v2, isBuraFfa, animateDeal) {
+    opponentsRing.innerHTML = '';
+    const seats = gameState.seats;
+    const n = seats.length;
 
-    if (els.teamEl) {
+    for (let offset = 1; offset < n; offset++) {
+      const seat = seats[(gameState.mySeatIdx + offset) % n];
+      const box = document.createElement('div');
+      box.className = `opp-seat-card${seat.isTurn ? ' active-turn' : ''}${seat.folded ? ' folded-seat' : ''}`;
+
+      let badgeHtml = '';
       if (isBura2v2) {
         const isPartner = seat.teamIdx === gameState.myTeamIdx;
-        els.teamEl.textContent = isPartner ? 'Напарник (Ком. А)' : 'Команда Б';
-        els.teamEl.className = `team-badge ${isPartner ? 'team-a' : 'team-b'}`;
+        badgeHtml = `<span class="team-badge ${isPartner ? 'team-a' : 'team-b'}">${isPartner ? 'Напарник' : 'Ком. Б'}</span>`;
       } else if (isAzi && seat.folded) {
-        els.teamEl.textContent = 'Пас';
-        els.teamEl.className = 'team-badge team-b';
-      } else {
-        els.teamEl.textContent = '';
-        els.teamEl.className = 'team-badge hidden';
+        badgeHtml = '<span class="team-badge team-b">Пас</span>';
       }
-    }
 
-    if (els.statsEl) {
+      let statsHtml = '';
       if (isAzi) {
-        els.statsEl.innerHTML = `Взяток: <strong>${seat.tricksWon}/2</strong> • Побед: <strong>${seat.wins}</strong> • ${seat.chips}🪙`;
+        statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • ${seat.chips}🪙`;
+      } else if (isBuraFfa) {
+        const tm = gameState.teams[seat.teamIdx];
+        statsHtml = `🏆${tm.wins} • Взяток: ${tm.tricksCount}`;
       } else {
-        const team = gameState.teams[seat.teamIdx];
-        const scoreTxt = team.score !== null ? ` • Очки: ${team.score}` : '';
-        els.statsEl.innerHTML = `Взятки: <strong>${team.tricksCount}</strong> карт${scoreTxt}`;
+        const tm = gameState.teams[seat.teamIdx];
+        statsHtml = `Взяток: <strong>${tm.tricksCount}</strong>${tm.score !== null ? ` • ${tm.score} очк.` : ''}`;
       }
-    }
 
-    els.handEl.innerHTML = '';
-    if (seat.hand) {
-      seat.hand.forEach((c, i) => {
-        els.handEl.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false, dealDelayMs: animateDeal ? i * 70 : null }));
-      });
-    } else {
-      for (let i = 0; i < seat.handCount; i++) {
-        els.handEl.appendChild(createCardBackElement({ dealDelayMs: animateDeal ? i * 70 : null }));
+      box.innerHTML = `
+        <div class="player-name-row">
+          <span>${seat.isBot ? '🤖' : '👤'} ${escapeHtml(seat.name)}</span>
+          ${badgeHtml}
+          ${seat.isTurn ? '<span class="turn-tag">Ходит</span>' : ''}
+        </div>
+        <div class="player-stats">${statsHtml}</div>
+      `;
+
+      const handWrap = document.createElement('div');
+      handWrap.className = 'opp-seat-hand';
+      if (seat.hand) {
+        seat.hand.forEach((c, i) => handWrap.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false, dealDelayMs: animateDeal ? i * 80 : null })));
+      } else {
+        for (let i = 0; i < seat.handCount; i++) handWrap.appendChild(createCardBackElement({ dealDelayMs: animateDeal ? i * 80 : null }));
       }
+      box.appendChild(handWrap);
+      opponentsRing.appendChild(box);
     }
   }
 
-  function renderGame() {
-    if (!gameState) return;
-    showScreen('game');
-
-    const isAzi = gameState.gameType === 'azi';
-    const isBura2v2 = !isAzi && gameState.options.mode === '2v2';
-    const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
-    if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : gameState.options.handSize); }
-    const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
-    if (animateThrow) { lastPlaySeq = gameState.table.lastPlaySeq; playThrowSound(); }
-
-    roomCodeDisplay.textContent = currentRoomCode || '-----';
-    waitingCodeText.textContent = currentRoomCode || '-----';
-    const deckName = DECK_THEMES[currentDeckTheme()]?.name || 'Классика';
-    modePill.textContent = isAzi
-      ? `АЗИ • ${gameState.options.playerCount} игр. • ${deckName}`
-      : `БУРА ${isBura2v2 ? '2×2' : '1×1'} • ${gameState.options.handSize} карт • ${deckName}`;
-
-    waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
-    chatPanel.classList.toggle('hidden', netMode === 'bot');
-    buraScoreboard.classList.toggle('hidden', isAzi);
-    aziScoreboard.classList.toggle('hidden', !isAzi);
-
-    // Update deck back sprite
-    deckBackEl.className = 'card-back deck-back';
-    deckBackEl.style.backgroundImage = '';
-    applyBackSprite(deckBackEl, currentDeckTheme());
-
-    if (isAzi) {
-      aziPotDisplay.textContent = gameState.pot;
-      aziTargetDisplay.textContent = `(до ${gameState.options.targetWins} побед)`;
-    } else {
-      const myTeam = gameState.teams[gameState.myTeamIdx];
-      const oppTeam = gameState.teams[1 - gameState.myTeamIdx];
-      scoreTeam0Name.textContent = myTeam.name;
-      scoreTeam0Wins.textContent = myTeam.wins;
-      scoreTeam1Wins.textContent = oppTeam.wins;
-      scoreTeam1Name.textContent = oppTeam.name;
-      scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
-    }
-
-    // Seat mapping (2, 3, or 4 players!)
-    const seats = gameState.seats;
-    const n = seats.length;
-    if (n === 2) {
-      seatLeftZone.classList.add('hidden');
-      seatRightZone.classList.add('hidden');
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 1) % 2], { avatarEl: seatTopAvatar, nameEl: seatTopName, turnEl: seatTopTurn, handEl: seatTopHand, statsEl: seatTopStats, teamEl: seatTopTeam }, { isAzi, animateDeal });
-    } else if (n === 3) {
-      seatLeftZone.classList.remove('hidden');
-      seatRightZone.classList.remove('hidden');
-      seatTopHand.innerHTML = '';
-      seatTopName.textContent = 'Стол АЗИ (3 игрока)';
-      seatTopStats.textContent = gameState.isAziCarryover ? '🔥 Переигровка АЗИ!' : 'Возьми 2 взятки!';
-      seatTopTurn.classList.add('hidden');
-      seatTopTeam.classList.add('hidden');
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 1) % 3], { avatarEl: seatLeftAvatar, nameEl: seatLeftName, turnEl: seatLeftTurn, handEl: seatLeftHand, statsEl: seatLeftStats }, { isAzi, animateDeal });
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 2) % 3], { avatarEl: seatRightAvatar, nameEl: seatRightName, turnEl: seatRightTurn, handEl: seatRightHand, statsEl: seatRightStats }, { isAzi, animateDeal });
-    } else {
-      seatLeftZone.classList.remove('hidden');
-      seatRightZone.classList.remove('hidden');
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 1) % 4], { avatarEl: seatLeftAvatar, nameEl: seatLeftName, turnEl: seatLeftTurn, handEl: seatLeftHand, statsEl: seatLeftStats }, { isBura2v2, isAzi, animateDeal });
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 2) % 4], { avatarEl: seatTopAvatar, nameEl: seatTopName, turnEl: seatTopTurn, handEl: seatTopHand, statsEl: seatTopStats, teamEl: seatTopTeam }, { isBura2v2, isAzi, animateDeal });
-      renderSeatGeneric(seats[(gameState.mySeatIdx + 3) % 4], { avatarEl: seatRightAvatar, nameEl: seatRightName, turnEl: seatRightTurn, handEl: seatRightHand, statsEl: seatRightStats }, { isBura2v2, isAzi, animateDeal });
-    }
-
-    // My info
-    myNameEl.textContent = gameState.me.name;
-    myTeamBadge.classList.toggle('hidden', !isBura2v2);
-    myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
-    if (isAzi) {
-      myStatsLine.innerHTML = `Взяток: <strong>${gameState.me.tricksWon}/2</strong> • Побед: <strong>${gameState.me.wins}</strong> • Фишки: <strong>${gameState.me.chips}🪙</strong>`;
-    } else {
-      const myTeam = gameState.teams[gameState.myTeamIdx];
-      myStatsLine.innerHTML = `Взятки: <strong>${myTeam.tricksCount}</strong> карт • Очки: <strong>${gameState.me.score !== null ? gameState.me.score : 'скрыто'}</strong>`;
-    }
-
-    // Deck & Trump
-    deckCountEl.textContent = isAzi ? '27' : gameState.deckCount;
-    deckBackEl.classList.toggle('empty', !isAzi && gameState.deckCount === 0);
-    trumpCardSlot.innerHTML = '';
-    if (gameState.trumpCard) {
-      trumpCardSlot.appendChild(createCardElement(gameState.trumpCard, { showPoints: false }));
-    }
-    if (gameState.trumpSuit) {
-      trumpSuitBadge.textContent = SUIT_SYMBOLS[gameState.trumpSuit];
-      trumpSuitBadge.className = `trump-suit-badge ${isRedSuit(gameState.trumpSuit) ? 'suit-red' : 'suit-black'}`;
-    }
-
-    // Status Banner & Table Cards
-    const activePlayer = seats[gameState.turnSeatIdx];
-    statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
+  function renderGameTableCards(animateThrow) {
     tableCardsEl.innerHTML = '';
+    const isAzi = gameState.gameType === 'azi';
 
     if (isAzi) {
-      if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание подключения игроков…';
-      else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? 'Торги: нажмите «Играю», «Повысить» или «Пас»' : `Торги: думает ${activePlayer.name}…`;
-      else if (gameState.phase === 'play') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход в Ази: кликните по доступной карте' : `Ходит ${activePlayer.name}…`;
-      else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${seats[gameState.table.trickWinnerSeat].name}!`;
-      else statusBanner.textContent = 'Раунд завершён';
-
       (gameState.table.plays || []).forEach((p, idx) => {
         const isNewest = animateThrow && idx === gameState.table.plays.length - 1;
         const group = document.createElement('div');
@@ -1342,52 +1451,158 @@
         group.appendChild(cw);
         tableCardsEl.appendChild(group);
       });
+      return;
+    }
+
+    // Bura table plays
+    const plays = gameState.table.plays || [];
+    const isMyDefend = gameState.phase === 'defend' && gameState.isMyTurn;
+
+    plays.forEach((play, idx) => {
+      const isNewest = animateThrow && idx === plays.length - 1;
+      const isWinning = play.seatIdx === gameState.table.currentWinningSeat;
+      const group = document.createElement('div');
+      group.className = `play-group${isWinning ? ' winning-play' : ''}`;
+      const modeTag = play.mode === 'attack' ? 'Ход' : play.mode === 'beat' ? 'Побил ✓' : 'Скинул втёмную';
+      group.innerHTML = `<div class="play-group-label">${escapeHtml(play.playerName)} • ${modeTag}</div>`;
+
+      const cw = document.createElement('div');
+      cw.className = 'play-group-cards';
+
+      if (play.cards) {
+        play.cards.forEach((c, cardIdx) => {
+          const slot = document.createElement('div');
+          slot.className = 'table-card-slot';
+          if (isMyDefend && isWinning) {
+            slot.dataset.targetIdx = String(cardIdx);
+          }
+          slot.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, throwAnim: isNewest }));
+
+          // If player already dragged a card on top of this target card, show it stacked!
+          if (isMyDefend && isWinning && dragBeatMap.has(cardIdx)) {
+            const stacked = createCardElement(dragBeatMap.get(cardIdx), { trumpSuit: gameState.trumpSuit });
+            stacked.classList.add('stacked-beat-card');
+            slot.appendChild(stacked);
+          }
+          cw.appendChild(slot);
+        });
+      } else {
+        for (let i = 0; i < play.count; i++) cw.appendChild(createCardBackElement({ throwAnim: isNewest }));
+      }
+      group.appendChild(cw);
+      tableCardsEl.appendChild(group);
+    });
+  }
+
+  function renderGame() {
+    if (!gameState) return;
+    showScreen('game');
+
+    const isAzi = gameState.gameType === 'azi';
+    const isBura2v2 = !isAzi && gameState.options.mode === '2v2';
+    const isBuraFfa = !isAzi && gameState.options.mode === 'ffa4';
+
+    const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
+    if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : gameState.options.handSize); }
+    const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
+    if (animateThrow) { lastPlaySeq = gameState.table.lastPlaySeq; playThrowSound(); }
+
+    // Trigger BURA MEME (IMG_3555.PNG) for EVERYONE when someone drops Bura!
+    if (!isAzi && gameState.buraEventSeq > lastBuraEventSeq) {
+      lastBuraEventSeq = gameState.buraEventSeq;
+      showMemeOverlay('bura', `🔥 ${gameState.buraEventBy || 'Игрок'} КИНУЛ БУРУ!`);
+    }
+
+    roomCodeDisplay.textContent = currentRoomCode || '-----';
+    waitingCodeText.textContent = currentRoomCode || '-----';
+    const deckName = DECK_THEMES[currentDeckTheme()]?.name || 'Классика';
+    const modeLabel = isAzi
+      ? `АЗИ • ${gameState.options.playerCount} чел.`
+      : `БУРА ${isBura2v2 ? '2×2' : isBuraFfa ? '4 сам за себя' : '1×1'} • ${gameState.options.handSize} карт`;
+    modePill.textContent = `${modeLabel} • ${deckName} • ⏱${gameState.options.turnTimeoutSec || 20}с`;
+
+    waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
+    chatPanel.classList.toggle('hidden', netMode === 'bot');
+    buraScoreboard.classList.toggle('hidden', isAzi || isBuraFfa);
+    aziScoreboard.classList.toggle('hidden', !isAzi);
+
+    deckBackEl.className = 'card-back deck-back';
+    deckBackEl.style.backgroundImage = '';
+    applyBackSprite(deckBackEl, currentDeckTheme());
+
+    if (isAzi) {
+      aziPotDisplay.textContent = gameState.pot;
+      aziTargetDisplay.textContent = `(до ${gameState.options.targetWins} побед)`;
+    } else if (!isBuraFfa) {
+      const myTeam = gameState.teams[gameState.myTeamIdx];
+      const oppTeam = gameState.teams[1 - gameState.myTeamIdx];
+      scoreTeam0Name.textContent = myTeam.name;
+      scoreTeam0Wins.textContent = myTeam.wins;
+      scoreTeam1Wins.textContent = oppTeam.wins;
+      scoreTeam1Name.textContent = oppTeam.name;
+      scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
+    }
+
+    renderOpponentsRing(isAzi, isBura2v2, isBuraFfa, animateDeal);
+
+    myNameEl.textContent = gameState.me.name;
+    myTeamBadge.classList.toggle('hidden', !isBura2v2);
+    myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
+    if (isAzi) {
+      myStatsLine.innerHTML = `Взяток: <strong>${gameState.me.tricksWon}/2</strong> • Побед: <strong>${gameState.me.wins}</strong> • <strong>${gameState.me.chips}🪙</strong>`;
+    } else {
+      const myTeam = gameState.teams[gameState.myTeamIdx];
+      myStatsLine.innerHTML = `Побед: <strong>${myTeam.wins}/${gameState.options.targetWins}</strong> • Взяток: <strong>${myTeam.tricksCount}</strong> • Очки: <strong>${gameState.me.score !== null ? gameState.me.score : 'скрыто'}</strong>`;
+    }
+
+    deckCountEl.textContent = isAzi ? '27' : gameState.deckCount;
+    deckBackEl.classList.toggle('empty', !isAzi && gameState.deckCount === 0);
+    trumpCardSlot.innerHTML = '';
+    if (gameState.trumpCard) trumpCardSlot.appendChild(createCardElement(gameState.trumpCard, { showPoints: false }));
+    if (gameState.trumpSuit) {
+      trumpSuitBadge.textContent = SUIT_SYMBOLS[gameState.trumpSuit];
+      trumpSuitBadge.className = `trump-suit-badge ${isRedSuit(gameState.trumpSuit) ? 'suit-red' : 'suit-black'}`;
+    }
+
+    const activePlayer = gameState.seats[gameState.turnSeatIdx];
+    statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
+    if (isAzi) {
+      if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
+      else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? 'Торги: нажмите «Играю», «Повысить» или «Пас»' : `Торги: думает ${activePlayer.name}…`;
+      else if (gameState.phase === 'play') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход: перетащите карту на стол или нажмите на неё' : `Ходит ${activePlayer.name}…`;
+      else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${gameState.seats[gameState.table.trickWinnerSeat].name}!`;
+      else statusBanner.textContent = 'Раунд завершён';
 
       if (gameState.phase === 'trick_result') {
         const iWon = gameState.table.trickWinnerSeat === gameState.mySeatIdx;
-        trickOutcomeEl.textContent = iWon ? 'Вы забрали взятку!' : `Взятку забрал ${seats[gameState.table.trickWinnerSeat].name}`;
+        trickOutcomeEl.textContent = iWon ? 'Вы забрали взятку!' : `Взятку забрал ${gameState.seats[gameState.table.trickWinnerSeat].name}`;
         trickOutcomeEl.className = `trick-outcome ${iWon ? 'win' : 'lose'}`;
       } else trickOutcomeEl.classList.add('hidden');
     } else {
-      if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание подключения игроков…';
-      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? `Ваш ход: выберите от 1 до ${gameState.options.handSize} карт одной масти` : `Ходит ${activePlayer.name}…`;
-      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? `Ваш ответ: выберите ${gameState.table.attackCount} карт(ы) — побить или скинуть втёмную` : `Отвечает ${activePlayer.name}…`;
-      else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${seats[gameState.table.trickWinnerSeat].name}!`;
+      if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
+      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход: перетащите карту на стол (или выберите несколько одной масти)' : `Ходит ${activePlayer.name}…`;
+      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? `Перетащите карту прямо на карту соперника чтобы побить, или скиньте втёмную!` : `Отвечает ${activePlayer.name}…`;
+      else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${gameState.seats[gameState.table.trickWinnerSeat].name}!`;
       else statusBanner.textContent = 'Партия завершена';
-
-      (gameState.table.plays || []).forEach((play, idx) => {
-        const isNewest = animateThrow && idx === gameState.table.plays.length - 1;
-        const isWinning = play.seatIdx === gameState.table.currentWinningSeat;
-        const group = document.createElement('div');
-        group.className = `play-group${isWinning ? ' winning-play' : ''}`;
-        const modeTag = play.mode === 'attack' ? 'Ход' : play.mode === 'beat' ? 'Побил ✓' : 'Скинул втёмную';
-        group.innerHTML = `<div class="play-group-label">${escapeHtml(play.playerName)} • ${modeTag}</div>`;
-        const cw = document.createElement('div');
-        cw.className = 'play-group-cards';
-        if (play.cards) {
-          play.cards.forEach((c) => cw.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, throwAnim: isNewest })));
-        } else {
-          for (let i = 0; i < play.count; i++) cw.appendChild(createCardBackElement({ throwAnim: isNewest }));
-        }
-        group.appendChild(cw);
-        tableCardsEl.appendChild(group);
-      });
 
       if (gameState.phase === 'trick_result') {
         const myTeamWon = gameState.table.trickWinnerTeam === gameState.myTeamIdx;
         const ptsText = gameState.table.trickPoints !== null ? ` (+${gameState.table.trickPoints} очк.)` : '';
-        trickOutcomeEl.textContent = myTeamWon ? `Ваша команда забирает взятку${ptsText}` : `Взятку забрали соперники${ptsText}`;
+        trickOutcomeEl.textContent = myTeamWon ? `Вы забираете взятку${ptsText}` : `Взятку забрал ${gameState.seats[gameState.table.trickWinnerSeat].name}${ptsText}`;
         trickOutcomeEl.className = `trick-outcome ${myTeamWon ? 'win' : 'lose'}`;
       } else trickOutcomeEl.classList.add('hidden');
     }
 
-    // Sounds & Rating recording
+    renderGameTableCards(animateThrow);
+    resetTurnTimerIfNeeded();
+
     if (lastPhase !== gameState.phase) {
       if (gameState.phase === 'trick_result') {
         const wonTrick = isAzi ? gameState.table.trickWinnerSeat === gameState.mySeatIdx : gameState.table.trickWinnerTeam === gameState.myTeamIdx;
         if (wonTrick) playWinSound();
       }
       if (gameState.phase === 'round_over' || gameState.phase === 'match_over') {
+        winMemeSentForRound = false;
         const sum = gameState.lastRoundSummary;
         const wonRound = isAzi ? sum?.winnerSeatIdx === gameState.mySeatIdx : sum?.winnerTeamIdx === gameState.myTeamIdx;
         if (wonRound) playWinSound();
@@ -1396,19 +1611,17 @@
       if (gameState.phase === 'match_over' && !matchStatsRecorded) {
         matchStatsRecorded = true;
         if (isAzi) {
-          BuraAuth.recordAziResult({ won: gameState.matchWinnerSeatIdx === gameState.mySeatIdx })
-            .then(() => refreshUserAndLeaderboards()).catch(() => {});
+          BuraAuth.recordAziResult({ won: gameState.matchWinnerSeatIdx === gameState.mySeatIdx }).then(() => refreshUserAndLeaderboards()).catch(() => {});
         } else {
           const iWon = gameState.matchWinnerTeamIdx === gameState.myTeamIdx;
           const ptsEarned = gameState.teams[gameState.myTeamIdx].totalMatchPoints || 0;
-          BuraAuth.recordBuraResult({ won: iWon, pointsEarned: ptsEarned, buraCount: buraCountThisMatch })
-            .then(() => refreshUserAndLeaderboards()).catch(() => {});
+          BuraAuth.recordBuraResult({ won: iWon, pointsEarned, buraCount: buraCountThisMatch }).then(() => refreshUserAndLeaderboards()).catch(() => {});
         }
       }
       lastPhase = gameState.phase;
     }
 
-    if (!gameState.isMyTurn) selectedCardIds = [];
+    if (!gameState.isMyTurn) { selectedCardIds = []; dragBeatMap.clear(); }
     if (isAzi) renderAziHandAndActions(animateDeal);
     else renderBuraHandAndActions(animateDeal);
     renderSummaryModal();
@@ -1425,15 +1638,14 @@
 
     summaryScores.innerHTML = '';
     summaryHands.innerHTML = '';
+    let iWonThis = false;
 
     if (isAzi) {
-      if (isMatchOver) {
-        summaryBadge.textContent = 'Матч АЗИ завершён';
-        summaryTitle.textContent = gameState.matchWinnerSeatIdx === gameState.mySeatIdx ? '🏆 Вы выиграли матч АЗИ!' : 'Матч АЗИ завершён';
-      } else {
-        summaryBadge.textContent = `Раунд #${sum.roundNumber}`;
-        summaryTitle.textContent = sum.isAziTie ? '🔥 АЗИ! Переигровка!' : (sum.winnerSeatIdx === gameState.mySeatIdx ? '🎉 Вы забрали кон!' : 'Кон забрал соперник');
-      }
+      iWonThis = isMatchOver ? gameState.matchWinnerSeatIdx === gameState.mySeatIdx : sum.winnerSeatIdx === gameState.mySeatIdx;
+      summaryBadge.textContent = isMatchOver ? 'Матч АЗИ завершён' : `Раунд #${sum.roundNumber}`;
+      summaryTitle.textContent = isMatchOver
+        ? (iWonThis ? '🏆 Вы выиграли матч АЗИ!' : 'Матч АЗИ завершён')
+        : (sum.isAziTie ? '🔥 АЗИ! Переигровка!' : iWonThis ? '🎉 Вы забрали кон!' : 'Кон забрал соперник');
       summaryMessage.textContent = sum.message;
       for (const st of sum.standings || []) {
         const box = document.createElement('div');
@@ -1443,26 +1655,25 @@
       }
     } else {
       const myTeamIdx = gameState.myTeamIdx;
-      const oppTeamIdx = 1 - myTeamIdx;
-      if (isMatchOver) {
-        summaryBadge.textContent = 'Матч завершён';
-        summaryTitle.textContent = gameState.matchWinnerTeamIdx === myTeamIdx ? '🏆 Победа в матче!' : 'Матч проигран';
-      } else {
-        summaryBadge.textContent = `Партия #${sum.roundNumber}`;
-        if (sum.winnerTeamIdx === null) summaryTitle.textContent = 'Ничья!';
-        else if (sum.winnerTeamIdx === myTeamIdx) summaryTitle.textContent = sum.reason === 'bura' ? '🔥 БУРА! Победа!' : '🎉 Победа в партии!';
-        else summaryTitle.textContent = sum.reason === 'bura' ? 'Соперники собрали Буру' : 'Поражение в партии';
-      }
+      iWonThis = isMatchOver ? gameState.matchWinnerTeamIdx === myTeamIdx : sum.winnerTeamIdx === myTeamIdx;
+      summaryBadge.textContent = isMatchOver ? 'Матч завершён' : `Партия #${sum.roundNumber}`;
+      summaryTitle.textContent = isMatchOver
+        ? (iWonThis ? '🏆 Победа в матче!' : 'Матч проигран')
+        : sum.winnerTeamIdx === null ? 'Ничья!' : iWonThis ? (sum.reason === 'bura' ? '🔥 БУРА! Победа!' : '🎉 Победа в партии!') : 'Поражение в партии';
       summaryMessage.textContent = sum.message;
-      summaryScores.innerHTML = `
-        <div class="summary-score-box"><span>${escapeHtml(gameState.teams[myTeamIdx].name)}</span><strong>${sum.scores[myTeamIdx]}</strong><small>очков</small></div>
-        <div class="summary-score-box"><span>${escapeHtml(gameState.teams[oppTeamIdx].name)}</span><strong>${sum.scores[oppTeamIdx]}</strong><small>очков</small></div>
-      `;
+
+      gameState.teams.forEach((tm, tIdx) => {
+        const box = document.createElement('div');
+        box.className = 'summary-score-box';
+        box.innerHTML = `<span>${escapeHtml(tm.name)}</span><strong>${sum.scores[tIdx] ?? 0}</strong><small>очков • 🏆${tm.wins}</small>`;
+        summaryScores.appendChild(box);
+      });
+
       for (const h of sum.hands || []) {
         if (h.seatIdx === gameState.mySeatIdx || h.cards.length === 0) continue;
         const row = document.createElement('div');
         row.className = 'summary-hand-row';
-        row.innerHTML = `<span>Карты на руках у ${escapeHtml(h.name)}:</span>`;
+        row.innerHTML = `<span>Карты у ${escapeHtml(h.name)}:</span>`;
         const box = document.createElement('div');
         box.className = 'summary-hand-cards';
         for (const c of h.cards) box.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false }));
@@ -1470,6 +1681,11 @@
         summaryHands.appendChild(row);
       }
     }
+
+    // Optional Victory Meme button (IMG_3554.PNG) — works in BOTH Bura and Azi when you win!
+    btnSendWinMeme.classList.toggle('hidden', !iWonThis);
+    btnSendWinMeme.disabled = winMemeSentForRound;
+    btnSendWinMeme.textContent = winMemeSentForRound ? '✓ Мем отправлен!' : '😈 Отправить мем всем!';
 
     btnNextRound.classList.toggle('hidden', isMatchOver);
     btnRematch.classList.toggle('hidden', !isMatchOver);
@@ -1515,19 +1731,13 @@
 
   chooseGameBura.addEventListener('click', () => {
     selectedGameType = 'bura';
-    chooseGameBura.classList.add('active');
-    chooseGameAzi.classList.remove('active');
-    buraSettingsBox.classList.remove('hidden');
-    aziSettingsBox.classList.add('hidden');
-    showScoreGroup.classList.remove('hidden');
+    chooseGameBura.classList.add('active'); chooseGameAzi.classList.remove('active');
+    buraSettingsBox.classList.remove('hidden'); aziSettingsBox.classList.add('hidden'); showScoreGroup.classList.remove('hidden');
   });
   chooseGameAzi.addEventListener('click', () => {
     selectedGameType = 'azi';
-    chooseGameAzi.classList.add('active');
-    chooseGameBura.classList.remove('active');
-    buraSettingsBox.classList.add('hidden');
-    aziSettingsBox.classList.remove('hidden');
-    showScoreGroup.classList.add('hidden');
+    chooseGameAzi.classList.add('active'); chooseGameBura.classList.remove('active');
+    buraSettingsBox.classList.add('hidden'); aziSettingsBox.classList.remove('hidden'); showScoreGroup.classList.add('hidden');
   });
 
   document.querySelectorAll('.deck-option').forEach((btn) => {
@@ -1548,6 +1758,7 @@
   $('btn-summary-lobby').addEventListener('click', () => leaveToLobby());
   $('btn-copy-invite').addEventListener('click', copyInviteLink);
   $('btn-waiting-copy').addEventListener('click', copyInviteLink);
+  btnSendWinMeme.addEventListener('click', broadcastWinMeme);
 
   btnAttack.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] }); selectedCardIds = []; } });
   btnBeat.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' }); selectedCardIds = []; } });
@@ -1563,29 +1774,18 @@
   chatForm.addEventListener('submit', (e) => { e.preventDefault(); sendTableChat(chatInput.value); chatInput.value = ''; });
   document.querySelectorAll('.emote-btn').forEach((btn) => btn.addEventListener('click', () => sendTableChat(btn.dataset.emote)));
 
-  // Friends & DM events
   $('btn-friend-search').addEventListener('click', async () => {
     try {
       const res = await BuraAuth.searchUsers(friendSearchInput.value);
       friendSearchResults.innerHTML = '';
-      if (res.length === 0) {
-        friendSearchResults.innerHTML = '<div class="empty-state" style="padding:12px;">Игроки не найдены</div>';
-        return;
-      }
+      if (res.length === 0) { friendSearchResults.innerHTML = '<div class="empty-state" style="padding:12px;">Игроки не найдены</div>'; return; }
       for (const u of res) {
         const row = document.createElement('div');
         row.className = 'friend-row';
-        row.innerHTML = `
-          <div><div class="lb-name">${escapeHtml(u.username)}</div><div class="lb-sub">Бура: ${u.wins || 0}W • Ази: ${u.azi_wins || 0}W</div></div>
-          <button class="btn btn-gold btn-xs" type="button">+ Добавить</button>
-        `;
+        row.innerHTML = `<div><div class="lb-name">${escapeHtml(u.username)}</div><div class="lb-sub">Бура: ${u.wins || 0}W • Ази: ${u.azi_wins || 0}W</div></div><button class="btn btn-gold btn-xs" type="button">+ Добавить</button>`;
         row.querySelector('button').addEventListener('click', async () => {
-          try {
-            await BuraAuth.sendFriendRequest(u.id);
-            showToast(`Заявка отправлена игроку ${u.username}!`);
-            friendSearchResults.innerHTML = '';
-            friendSearchInput.value = '';
-          } catch (err) { showToast(err.message, true); }
+          try { await BuraAuth.sendFriendRequest(u.id); showToast(`Заявка отправлена ${u.username}!`); friendSearchResults.innerHTML = ''; friendSearchInput.value = ''; }
+          catch (err) { showToast(err.message, true); }
         });
         friendSearchResults.appendChild(row);
       }
@@ -1599,16 +1799,13 @@
     const txt = dmInput.value.trim();
     if (!txt) return;
     dmInput.value = '';
-    try {
-      await BuraAuth.sendDirectMessage(activeFriend.id, txt);
-      await loadDmMessages();
-    } catch (err) { showToast(err.message, true); }
+    try { await BuraAuth.sendDirectMessage(activeFriend.id, txt); await loadDmMessages(); }
+    catch (err) { showToast(err.message, true); }
   });
 
   $('btn-dm-invite-bura').addEventListener('click', () => inviteFriendToGame('bura'));
   $('btn-dm-invite-azi').addEventListener('click', () => inviteFriendToGame('azi'));
 
-  // Rating tabs
   miniTabBura.addEventListener('click', () => { miniRatingGame = 'bura'; miniTabBura.classList.add('active'); miniTabAzi.classList.remove('active'); refreshMiniLeaderboard(); });
   miniTabAzi.addEventListener('click', () => { miniRatingGame = 'azi'; miniTabAzi.classList.add('active'); miniTabBura.classList.remove('active'); refreshMiniLeaderboard(); });
 
@@ -1623,20 +1820,15 @@
     });
   });
 
-  // Auth modal
   function setAuthTab(tab) {
     authMode = tab;
     const isReg = tab === 'register';
-    tabAuthLogin.classList.toggle('active', !isReg);
-    tabAuthRegister.classList.toggle('active', isReg);
+    tabAuthLogin.classList.toggle('active', !isReg); tabAuthRegister.classList.toggle('active', isReg);
     authModalTitle.textContent = isReg ? 'Регистрация' : 'Вход в аккаунт';
-    authUsernameGroup.classList.toggle('hidden', !isReg);
-    authUsernameInput.required = isReg;
+    authUsernameGroup.classList.toggle('hidden', !isReg); authUsernameInput.required = isReg;
     authEmailLabel.textContent = isReg ? 'Email' : BuraAuth.isCloud ? 'Email' : 'Email или Никнейм';
     btnAuthSubmit.textContent = isReg ? 'Создать аккаунт' : 'Войти';
-    authHint.textContent = BuraAuth.isCloud
-      ? 'Подключено облако Supabase — друзья, чат и общий топ работают для всех!'
-      : 'Локальный режим.';
+    authHint.textContent = BuraAuth.isCloud ? 'Подключено облако Supabase!' : 'Локальный режим.';
   }
 
   btnOpenAuth.addEventListener('click', () => { setAuthTab('login'); authModal.classList.remove('hidden'); });
@@ -1656,26 +1848,14 @@
         await BuraAuth.login({ emailOrUsername: authEmailInput.value, password: authPasswordInput.value });
         showToast('Вы вошли в аккаунт!');
       }
-      authModal.classList.add('hidden');
-      authForm.reset();
+      authModal.classList.add('hidden'); authForm.reset();
       await refreshUserAndLeaderboards();
     } catch (err) { showToast(err?.message || 'Ошибка авторизации', true); }
     finally { btnAuthSubmit.disabled = false; }
   });
 
-  btnLogout.addEventListener('click', async () => {
-    await BuraAuth.logout();
-    activeFriend = null;
-    showToast('Вы вышли из аккаунта');
-    await refreshUserAndLeaderboards();
-  });
-
-  btnSound.addEventListener('click', () => {
-    soundEnabled = !soundEnabled;
-    localStorage.setItem('bura_sound', String(soundEnabled));
-    btnSound.textContent = soundEnabled ? '🔊' : '🔇';
-    if (soundEnabled) playTone(520, 0.08);
-  });
+  btnLogout.addEventListener('click', async () => { await BuraAuth.logout(); activeFriend = null; showToast('Вы вышли из аккаунта'); await refreshUserAndLeaderboards(); });
+  btnSound.addEventListener('click', () => { soundEnabled = !soundEnabled; localStorage.setItem('bura_sound', String(soundEnabled)); btnSound.textContent = soundEnabled ? '🔊' : '🔇'; if (soundEnabled) playTone(520, 0.08); });
 
   const openRules = () => rulesModal.classList.remove('hidden');
   const closeRules = () => rulesModal.classList.add('hidden');

@@ -1,5 +1,5 @@
 // Browser-ready Bura (31) game engine + AI bot
-// Supports: 1v1 and 2v2 team battles, 3 / 4 / 5 cards per hand, free beat/discard, hidden discards
+// Supports: 1v1, 2v2 teams, and 4-player FFA (каждый сам за себя), 3/4/5 cards, turnTimeoutSec, free hidden discard
 (function (global) {
   const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
   const RANKS = ['6', '7', '8', '9', 'J', 'Q', 'K', '10', 'A'];
@@ -75,16 +75,10 @@
     return result;
   }
 
-  /**
-   * Checks if defCards can beat targetCards 1-to-1.
-   * Respects the player's chosen order FIRST if it already beats every card!
-   * Otherwise finds any valid winning permutation.
-   */
   function findWinningPairing(defCards, targetCards, trumpSuit) {
     if (!Array.isArray(defCards) || !Array.isArray(targetCards)) return null;
     if (defCards.length === 0 || defCards.length !== targetCards.length) return null;
 
-    // 1. Respect player's exact selection order if valid
     let directValid = true;
     for (let i = 0; i < targetCards.length; i++) {
       if (!canBeatSingle(defCards[i], targetCards[i], trumpSuit)) {
@@ -96,7 +90,6 @@
       return targetCards.map((atk, i) => ({ atk, def: defCards[i] }));
     }
 
-    // 2. Otherwise search permutations (max 5! = 120)
     for (const perm of getPermutations(defCards)) {
       let allBeat = true;
       for (let i = 0; i < targetCards.length; i++) {
@@ -121,15 +114,15 @@
   function hasBura(hand, trumpSuit, handSize = 3) {
     if (!Array.isArray(hand) || hand.length < handSize) return false;
     const trumpCount = hand.filter((c) => c.suit === trumpSuit).length;
-    // In 3-card: 3 trumps; in 4-card: 4 trumps; in 5-card: 4+ trumps (or all 5)
     const needed = handSize >= 5 ? 4 : handSize;
     return trumpCount >= needed;
   }
 
   class BuraGame {
     constructor(options = {}) {
-      const mode = options.mode === '2v2' ? '2v2' : '1v1';
-      const handSize = [3, 4, 5].includes(Number(options.handSize)) ? Number(options.handSize) : 3;
+      const mode = ['1v1', '2v2', 'ffa4'].includes(options.mode) ? options.mode : '1v1';
+      const handSize = [3, 4, 5].includes(Number(options.handSize)) ? Number(options.handSize) : 4;
+      const turnTimeoutSec = Math.min(40, Math.max(10, Number(options.turnTimeoutSec) || 20));
       this.options = {
         gameType: 'bura',
         mode,
@@ -137,25 +130,33 @@
         targetWins: Number(options.targetWins) || 3,
         showScore: options.showScore !== false,
         deckTheme: options.deckTheme || 'classic',
+        turnTimeoutSec,
       };
-      this.playerCount = mode === '2v2' ? 4 : 2;
+      this.playerCount = mode === '1v1' ? 2 : 4;
+      this.teamCount = mode === 'ffa4' ? 4 : 2;
       this.players = [];
       for (let i = 0; i < this.playerCount; i++) {
         this.players.push({
           seatIdx: i,
-          teamIdx: i % 2, // 1v1: 0 vs 1; 2v2: Team 0 (seats 0, 2) vs Team 1 (seats 1, 3)
+          teamIdx: mode === 'ffa4' ? i : i % 2,
           id: null,
           name: `Игрок ${i + 1}`,
           isBot: false,
           hand: [],
         });
       }
-      this.teams = [
-        { teamIdx: 0, name: mode === '2v2' ? 'Команда А' : 'Игрок 1', tricks: [], wins: 0, totalMatchPoints: 0 },
-        { teamIdx: 1, name: mode === '2v2' ? 'Команда Б' : 'Игрок 2', tricks: [], wins: 0, totalMatchPoints: 0 },
-      ];
+      this.teams = [];
+      for (let t = 0; t < this.teamCount; t++) {
+        this.teams.push({
+          teamIdx: t,
+          name: mode === '2v2' ? (t === 0 ? 'Команда А' : 'Команда Б') : `Игрок ${t + 1}`,
+          tricks: [],
+          wins: 0,
+          totalMatchPoints: 0,
+        });
+      }
 
-      this.phase = 'waiting'; // waiting | attack | defend | trick_result | round_over | match_over
+      this.phase = 'waiting';
       this.deck = [];
       this.trumpCard = null;
       this.trumpSuit = null;
@@ -163,6 +164,8 @@
       this.turnSeatIdx = 0;
       this.roundNumber = 0;
       this.dealSeq = 0;
+      this.buraEventSeq = 0;
+      this.buraEventBy = null;
       this.table = this.createEmptyTable();
       this.lastRoundSummary = null;
       this.matchWinnerTeamIdx = null;
@@ -171,7 +174,7 @@
     createEmptyTable() {
       return {
         attackCount: 0,
-        plays: [], // { seatIdx, mode: 'attack'|'beat'|'discard', cards, pairing, count }
+        plays: [],
         currentWinningSeat: null,
         currentWinningCards: [],
         trickWinnerSeat: null,
@@ -183,24 +186,25 @@
 
     setPlayer(seatIdx, { id, name, isBot = false }) {
       if (seatIdx < 0 || seatIdx >= this.playerCount) return;
+      const teamIdx = this.options.mode === 'ffa4' ? seatIdx : seatIdx % 2;
       this.players[seatIdx] = {
         seatIdx,
-        teamIdx: seatIdx % 2,
+        teamIdx,
         id,
         name: name || `Игрок ${seatIdx + 1}`,
         isBot: Boolean(isBot),
         hand: [],
       };
-      if (this.options.mode === '1v1') {
-        this.teams[seatIdx].name = this.players[seatIdx].name;
+      if (this.options.mode !== '2v2') {
+        this.teams[teamIdx].name = this.players[seatIdx].name;
       }
     }
 
     startMatch() {
-      this.teams[0].wins = 0;
-      this.teams[1].wins = 0;
-      this.teams[0].totalMatchPoints = 0;
-      this.teams[1].totalMatchPoints = 0;
+      for (const t of this.teams) {
+        t.wins = 0;
+        t.totalMatchPoints = 0;
+      }
       this.roundNumber = 0;
       this.matchWinnerTeamIdx = null;
       this.lastRoundSummary = null;
@@ -212,17 +216,13 @@
       this.dealSeq += 1;
       this.deck = shuffle(createDeck());
       for (const p of this.players) p.hand = [];
-      this.teams[0].tricks = [];
-      this.teams[1].tricks = [];
+      for (const t of this.teams) t.tricks = [];
       this.table = this.createEmptyTable();
       this.lastRoundSummary = null;
 
-      // Deal handSize cards to each player
       for (let c = 0; c < this.options.handSize; c++) {
         for (let i = 0; i < this.playerCount; i++) {
-          if (this.deck.length > 0) {
-            this.players[i].hand.push(this.deck.pop());
-          }
+          if (this.deck.length > 0) this.players[i].hand.push(this.deck.pop());
         }
       }
 
@@ -259,7 +259,6 @@
         throw new Error(`Можно ходить от 1 до ${this.options.handSize} карт одной масти`);
       }
 
-      // Ensure all players have at least selected.length cards (late game safety)
       const minHand = Math.min(...this.players.map((p) => p.hand.length));
       if (selected.length > minHand) {
         throw new Error(`Сейчас можно положить не больше ${minHand} карт(ы)`);
@@ -296,9 +295,7 @@
       let pairing = null;
       if (mode === 'beat') {
         pairing = findWinningPairing(selected, this.table.currentWinningCards, this.trumpSuit);
-        if (!pairing) {
-          throw new Error('Выбранные карты не перебивают текущую взятку');
-        }
+        if (!pairing) throw new Error('Выбранные карты не перебивают текущую взятку');
         this.table.currentWinningSeat = seatIdx;
         this.table.currentWinningCards = selected;
       } else if (mode !== 'discard') {
@@ -315,7 +312,6 @@
         count: selected.length,
       });
 
-      // Check if all players have played in this trick
       if (this.table.plays.length >= this.playerCount) {
         const winnerSeat = this.table.currentWinningSeat;
         const winnerTeam = this.players[winnerSeat].teamIdx;
@@ -340,7 +336,6 @@
       const winnerSeat = this.table.trickWinnerSeat;
       this.dealSeq += 1;
 
-      // Deal evenly so every player keeps the exact same hand size
       const neededPerPlayer = this.options.handSize - this.players[winnerSeat].hand.length;
       const maxEvenDraws = Math.floor(this.deck.length / this.playerCount);
       const drawCount = Math.min(neededPerPlayer, maxEvenDraws);
@@ -348,9 +343,7 @@
       for (let d = 0; d < drawCount; d++) {
         for (let offset = 0; offset < this.playerCount; offset++) {
           const seat = (winnerSeat + offset) % this.playerCount;
-          if (this.deck.length > 0) {
-            this.players[seat].hand.push(this.deck.pop());
-          }
+          if (this.deck.length > 0) this.players[seat].hand.push(this.deck.pop());
         }
       }
 
@@ -359,14 +352,14 @@
       this.table = this.createEmptyTable();
 
       if (this.players.every((p) => p.hand.length === 0)) {
-        const t0 = cardsPoints(this.teams[0].tricks);
-        const t1 = cardsPoints(this.teams[1].tricks);
-        if (t0 > t1) {
-          this.finishRound(0, 'deck_end', `${this.teams[0].name} набрали больше очков (${t0} против ${t1})`);
-        } else if (t1 > t0) {
-          this.finishRound(1, 'deck_end', `${this.teams[1].name} набрали больше очков (${t1} против ${t0})`);
+        const scores = this.teams.map((t) => cardsPoints(t.tricks));
+        const maxScore = Math.max(...scores);
+        const topTeams = scores.map((s, i) => (s === maxScore ? i : -1)).filter((i) => i !== -1);
+        if (topTeams.length === 1) {
+          const w = topTeams[0];
+          this.finishRound(w, 'deck_end', `${this.teams[w].name} набрал больше всех очков (${maxScore})!`);
         } else {
-          this.finishRound(null, 'draw', `Ничья по очкам (${t0} : ${t1})`);
+          this.finishRound(null, 'draw', `Ничья по очкам (${maxScore})`);
         }
         return;
       }
@@ -381,12 +374,10 @@
       if (!hasBura(this.players[seatIdx].hand, this.trumpSuit, this.options.handSize)) {
         throw new Error('Недостаточно козырей для Буры');
       }
+      this.buraEventSeq += 1;
+      this.buraEventBy = this.players[seatIdx].name;
       const teamIdx = this.players[seatIdx].teamIdx;
-      this.finishRound(
-        teamIdx,
-        'bura',
-        `${this.players[seatIdx].name} объявил БУРУ!`
-      );
+      this.finishRound(teamIdx, 'bura', `${this.players[seatIdx].name} объявил БУРУ!`);
     }
 
     declareThirtyOne(seatIdx) {
@@ -399,29 +390,31 @@
         this.finishRound(
           teamIdx,
           'thirty_one_win',
-          `${this.players[seatIdx].name} заявил «31» — у команды ${score} очков!`
+          `${this.players[seatIdx].name} заявил «31» — набрано ${score} очков!`
         );
       } else {
-        const oppTeam = 1 - teamIdx;
+        // Pick best opposing team/player
+        let bestOpp = (teamIdx + 1) % this.teamCount;
+        let bestOppPts = -1;
+        for (let t = 0; t < this.teamCount; t++) {
+          if (t === teamIdx) continue;
+          const pts = cardsPoints(this.teams[t].tricks);
+          if (pts > bestOppPts) { bestOppPts = pts; bestOpp = t; }
+        }
         this.finishRound(
-          oppTeam,
+          bestOpp,
           'thirty_one_fail',
-          `${this.players[seatIdx].name} заявил «31», но было только ${score} очков — победа уходит ${this.teams[oppTeam].name}!`
+          `${this.players[seatIdx].name} заявил «31», но было только ${score} очков — победа уходит ${this.teams[bestOpp].name}!`
         );
       }
     }
 
     finishRound(winnerTeamIdx, reason, message) {
-      const scores = [
-        cardsPoints(this.teams[0].tricks),
-        cardsPoints(this.teams[1].tricks),
-      ];
-      this.teams[0].totalMatchPoints += scores[0];
-      this.teams[1].totalMatchPoints += scores[1];
-
-      if (winnerTeamIdx !== null) {
-        this.teams[winnerTeamIdx].wins += 1;
+      const scores = this.teams.map((t) => cardsPoints(t.tricks));
+      for (let t = 0; t < this.teamCount; t++) {
+        this.teams[t].totalMatchPoints += scores[t];
       }
+      if (winnerTeamIdx !== null) this.teams[winnerTeamIdx].wins += 1;
 
       this.lastRoundSummary = {
         roundNumber: this.roundNumber,
@@ -430,7 +423,7 @@
         message,
         scores,
         hands: this.players.map((p) => ({ seatIdx: p.seatIdx, name: p.name, teamIdx: p.teamIdx, cards: [...p.hand] })),
-        wins: [this.teams[0].wins, this.teams[1].wins],
+        wins: this.teams.map((t) => t.wins),
       };
 
       if (winnerTeamIdx !== null && this.teams[winnerTeamIdx].wins >= this.options.targetWins) {
@@ -444,20 +437,16 @@
     nextRound() {
       if (this.phase !== 'round_over') throw new Error('Партия ещё не завершена');
       const winTeam = this.lastRoundSummary?.winnerTeamIdx;
-      const nextFirst = winTeam === 0 || winTeam === 1 ? winTeam : randomInt(this.playerCount);
+      const nextFirst = typeof winTeam === 'number' ? winTeam % this.playerCount : randomInt(this.playerCount);
       this.startRound(nextFirst);
     }
 
     getStateForPlayer(viewerIdx) {
       const me = this.players[viewerIdx];
       const myTeamIdx = me.teamIdx;
-      const oppTeamIdx = 1 - myTeamIdx;
       const revealAll = this.phase === 'round_over' || this.phase === 'match_over';
-
       const myTeamScore = cardsPoints(this.teams[myTeamIdx].tricks);
-      const oppTeamScore = cardsPoints(this.teams[oppTeamIdx].tricks);
 
-      // Sanitize table plays: NEVER reveal discarded cards of other players!
       const sanitizedPlays = this.table.plays.map((play) => {
         const isHiddenDiscard = play.mode === 'discard' && play.seatIdx !== viewerIdx && !revealAll;
         return {
@@ -471,58 +460,40 @@
         };
       });
 
-      const seats = this.players.map((p) => ({
-        seatIdx: p.seatIdx,
-        teamIdx: p.teamIdx,
-        name: p.name,
-        isBot: p.isBot,
-        handCount: p.hand.length,
-        hand: p.seatIdx === viewerIdx || revealAll ? p.hand : null,
-        isTurn:
-          (this.phase === 'attack' || this.phase === 'defend') &&
-          this.turnSeatIdx === p.seatIdx,
-      }));
-
       return {
+        gameType: 'bura',
         phase: this.phase,
         roundNumber: this.roundNumber,
         dealSeq: this.dealSeq,
+        buraEventSeq: this.buraEventSeq,
+        buraEventBy: this.buraEventBy,
         options: this.options,
         mySeatIdx: viewerIdx,
         myTeamIdx,
         leaderIdx: this.leaderIdx,
         turnSeatIdx: this.turnSeatIdx,
-        isMyTurn:
-          (this.phase === 'attack' || this.phase === 'defend') &&
-          this.turnSeatIdx === viewerIdx,
+        isMyTurn: (this.phase === 'attack' || this.phase === 'defend') && this.turnSeatIdx === viewerIdx,
         deckCount: this.deck.length,
         trumpSuit: this.trumpSuit,
         trumpCard: this.deck.length > 0 ? this.trumpCard : null,
-        seats,
-        teams: [
-          {
-            teamIdx: 0,
-            name: this.teams[0].name,
-            wins: this.teams[0].wins,
-            tricksCount: this.teams[0].tricks.length,
-            totalMatchPoints: this.teams[0].totalMatchPoints,
-            score:
-              (myTeamIdx === 0 && this.options.showScore) || revealAll
-                ? cardsPoints(this.teams[0].tricks)
-                : null,
-          },
-          {
-            teamIdx: 1,
-            name: this.teams[1].name,
-            wins: this.teams[1].wins,
-            tricksCount: this.teams[1].tricks.length,
-            totalMatchPoints: this.teams[1].totalMatchPoints,
-            score:
-              (myTeamIdx === 1 && this.options.showScore) || revealAll
-                ? cardsPoints(this.teams[1].tricks)
-                : null,
-          },
-        ],
+        seats: this.players.map((p) => ({
+          seatIdx: p.seatIdx,
+          teamIdx: p.teamIdx,
+          name: p.name,
+          isBot: p.isBot,
+          wins: this.teams[p.teamIdx].wins,
+          handCount: p.hand.length,
+          hand: p.seatIdx === viewerIdx || revealAll ? p.hand : null,
+          isTurn: (this.phase === 'attack' || this.phase === 'defend') && this.turnSeatIdx === p.seatIdx,
+        })),
+        teams: this.teams.map((t) => ({
+          teamIdx: t.teamIdx,
+          name: t.name,
+          wins: t.wins,
+          tricksCount: t.tricks.length,
+          totalMatchPoints: t.totalMatchPoints,
+          score: (t.teamIdx === myTeamIdx && this.options.showScore) || revealAll ? cardsPoints(t.tricks) : null,
+        })),
         me: {
           seatIdx: viewerIdx,
           teamIdx: myTeamIdx,
@@ -543,16 +514,11 @@
           plays: sanitizedPlays,
           currentWinningSeat: this.table.currentWinningSeat,
           currentWinningTeam:
-            this.table.currentWinningSeat !== null
-              ? this.players[this.table.currentWinningSeat].teamIdx
-              : null,
+            this.table.currentWinningSeat !== null ? this.players[this.table.currentWinningSeat].teamIdx : null,
           currentWinningCards: this.table.currentWinningCards,
           trickWinnerSeat: this.table.trickWinnerSeat,
           trickWinnerTeam: this.table.trickWinnerTeam,
-          trickPoints:
-            this.table.trickWinnerTeam === myTeamIdx || revealAll
-              ? this.table.trickPoints
-              : null,
+          trickPoints: this.table.trickWinnerTeam === myTeamIdx || revealAll ? this.table.trickPoints : null,
           lastPlaySeq: this.table.lastPlaySeq,
         },
         lastRoundSummary: this.lastRoundSummary,
@@ -561,16 +527,13 @@
     }
   }
 
-  // --- AI Bot (supports 1v1 and 2v2 team awareness!) ---
+  // --- AI Bot ---
   function combinations(arr, k) {
     if (k === 0) return [[]];
     if (arr.length < k) return [];
     const result = [];
     function helper(start, current) {
-      if (current.length === k) {
-        result.push([...current]);
-        return;
-      }
+      if (current.length === k) { result.push([...current]); return; }
       for (let i = start; i < arr.length; i++) {
         current.push(arr[i]);
         helper(i + 1, current);
@@ -607,9 +570,7 @@
         const sorted = [...cards].sort((a, b) => RANK_STRENGTH[a.rank] - RANK_STRENGTH[b.rank]);
         const maxK = Math.min(sorted.length, minHand, game.options.handSize);
         for (let k = 1; k <= maxK; k++) {
-          for (const subset of combinations(sorted, k)) {
-            candidates.push({ suit, cards: subset });
-          }
+          for (const subset of combinations(sorted, k)) candidates.push({ suit, cards: subset });
         }
       }
 
@@ -622,18 +583,11 @@
         const avgStrength = cand.cards.reduce((s, c) => s + RANK_STRENGTH[c.rank], 0) / count;
         let score = 0;
 
-        if (!isTrump && count >= 2) {
-          score += count * 12 + avgStrength * 1.5 + (cand.cards.some((c) => c.rank === 'A') ? 6 : 0);
-        } else if (!isTrump && count === 1) {
-          score += cand.cards[0].rank === 'A' ? 10 : pts === 0 ? 9 - avgStrength * 0.4 : 4 - pts * 0.3;
-        } else {
-          score += count >= 2 ? 11 + avgStrength : game.deck.length <= 8 ? 8 + avgStrength * 0.6 : -5 - pts * 0.5;
-        }
+        if (!isTrump && count >= 2) score += count * 12 + avgStrength * 1.5 + (cand.cards.some((c) => c.rank === 'A') ? 6 : 0);
+        else if (!isTrump && count === 1) score += cand.cards[0].rank === 'A' ? 10 : pts === 0 ? 9 - avgStrength * 0.4 : 4 - pts * 0.3;
+        else score += count >= 2 ? 11 + avgStrength : game.deck.length <= 8 ? 8 + avgStrength * 0.6 : -5 - pts * 0.5;
 
-        if (score > bestScore) {
-          bestScore = score;
-          best = cand;
-        }
+        if (score > bestScore) { bestScore = score; best = cand; }
       }
       return { action: 'attack', cardIds: best.cards.map((c) => c.id) };
     }
@@ -648,18 +602,12 @@
         game.table.currentWinningSeat !== null &&
         game.players[game.table.currentWinningSeat].teamIdx === bot.teamIdx;
 
-      // In 2v2: if our partner is currently winning the trick, feed them high non-trump points ("дать очки")!
       if (partnerIsWinning && game.table.plays.length === game.playerCount - 1) {
         let bestFeed = subsets[0];
         let bestFeedScore = -Infinity;
         for (const subset of subsets) {
-          const pts = cardsPoints(subset);
-          const trumpPenalty = subset.filter((c) => c.suit === trumpSuit).length * 14;
-          const s = pts * 2 - trumpPenalty;
-          if (s > bestFeedScore) {
-            bestFeedScore = s;
-            bestFeed = subset;
-          }
+          const s = cardsPoints(subset) * 2 - subset.filter((c) => c.suit === trumpSuit).length * 14;
+          if (s > bestFeedScore) { bestFeedScore = s; bestFeed = subset; }
         }
         return { action: 'defend', cardIds: bestFeed.map((c) => c.id), mode: 'discard' };
       }
@@ -671,13 +619,9 @@
 
       for (const subset of subsets) {
         const cost = subset.reduce((sum, c) => sum + cardKeepValue(c, trumpSuit), 0);
-        if (cost < bestDiscardCost) {
-          bestDiscardCost = cost;
-          bestDiscard = subset;
-        }
+        if (cost < bestDiscardCost) { bestDiscardCost = cost; bestDiscard = subset; }
         if (findWinningPairing(subset, targetCards, trumpSuit) && cost < bestBeatCost) {
-          bestBeatCost = cost;
-          bestBeat = subset;
+          bestBeatCost = cost; bestBeat = subset;
         }
       }
 
@@ -685,16 +629,8 @@
         const myScore = cardsPoints(myTeam.tricks);
         const tablePts = cardsPoints(game.table.plays.flatMap((p) => p.cards));
         const gainPts = tablePts + cardsPoints(bestBeat);
-        const usesHighTrump = bestBeat.some(
-          (c) => c.suit === trumpSuit && (c.rank === 'A' || c.rank === '10')
-        );
-        if (
-          myScore + gainPts >= 31 ||
-          tablePts >= 4 ||
-          !usesHighTrump ||
-          game.deck.length <= 8 ||
-          bestDiscardCost > 18
-        ) {
+        const usesHighTrump = bestBeat.some((c) => c.suit === trumpSuit && (c.rank === 'A' || c.rank === '10'));
+        if (myScore + gainPts >= 31 || tablePts >= 4 || !usesHighTrump || game.deck.length <= 8 || bestDiscardCost > 18) {
           return { action: 'defend', cardIds: bestBeat.map((c) => c.id), mode: 'beat' };
         }
       }
