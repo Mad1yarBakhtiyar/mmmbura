@@ -85,26 +85,66 @@ vm.runInNewContext(aziCode, sandbox);
 const { AziGame, chooseAziBotAction } = sandbox.AziCore;
 
 for (const playerCount of [2, 3, 4, 5, 6]) {
-  const ag = new AziGame({ playerCount, targetWins: 2, deckTheme: 'inferno' });
+  const ag = new AziGame({ playerCount, deckTheme: 'inferno' });
   for (let i = 0; i < playerCount; i++) {
     ag.setPlayer(i, { id: `ab${i}`, name: `Бот ${i + 1}`, isBot: true });
   }
   ag.startMatch();
+  let roundsFinished = 0;
   let steps = 0;
-  while (ag.phase !== 'match_over' && steps < 400) {
+  while (roundsFinished < 3 && steps < 400) {
     steps++;
     if (ag.phase === 'bidding' || ag.phase === 'play') {
       const seat = ag.turnSeatIdx;
       const act = chooseAziBotAction(ag, seat);
       assert.ok(act, `Azi bot action required (${playerCount}p)`);
-      if (act.action === 'bid') ag.bid(seat, act.bidAction);
+      if (act.action === 'bid') ag.bid(seat, act.bidAction, act.raiseTo ?? null);
       else if (act.action === 'play_card') ag.playCard(seat, act.cardId);
     } else if (ag.phase === 'trick_result') {
       ag.advanceAfterTrick();
     } else if (ag.phase === 'round_over') {
+      roundsFinished++;
       ag.nextRound();
     }
   }
-  assert.equal(ag.phase, 'match_over', `Azi match must finish for ${playerCount} players`);
-  console.log(`✅ АЗИ (${playerCount} игрока, 27 карт): матч завершён за ${steps} шагов`);
+  assert.equal(roundsFinished, 3, `Azi endless rounds must keep going for ${playerCount} players`);
+  console.log(`✅ АЗИ (${playerCount} игрока, бесконечные раунды, удары): 3 раунда за ${steps} шагов`);
 }
+
+// 5. Test exact fold penalty rule: call 10, raise to 20, fold -> STILL gets 10 hits!
+const agPen = new AziGame({ playerCount: 3 });
+agPen.setPlayer(0, { id: 'p0', name: 'Алиса' });
+agPen.setPlayer(1, { id: 'p1', name: 'Боб' });
+agPen.setPlayer(2, { id: 'p2', name: 'Кайрат' });
+agPen.startMatch();
+const s0 = agPen.turnSeatIdx;
+agPen.bid(s0, 'raise', 10); // s0 raises to 10
+const s1 = agPen.turnSeatIdx;
+agPen.bid(s1, 'call'); // s1 matches 10
+const s2 = agPen.turnSeatIdx;
+agPen.bid(s2, 'raise', 20); // s2 raises to 20
+agPen.bid(s0, 'fold'); // s0 folds after committing 10 -> must take 10 hits!
+assert.equal(agPen.players[s0].roundHitsPenalty, 10, 'Сбросивший после уравнивания 10 должен получить 10 ударов!');
+console.log('✅ АЗИ правило «уравнял 10 → подняли 20 → сбросил = 10 ударов»: OK');
+
+// 6. Test TRUE AZI replay: only players with >=1 trick get cards; 0-trick player spectates!
+const agAzi = new AziGame({ playerCount: 4 });
+for (let i = 0; i < 4; i++) agAzi.setPlayer(i, { id: `p${i}`, name: `Игрок ${i + 1}` });
+agAzi.startMatch();
+// Simulate 3 players with 1 trick each and player 3 with 0 tricks at end of round
+agAzi.phase = 'trick_result';
+agAzi.players[0].tricksWon = 1; agAzi.players[0].hand = [];
+agAzi.players[1].tricksWon = 1; agAzi.players[1].hand = [];
+agAzi.players[2].tricksWon = 1; agAzi.players[2].hand = [];
+agAzi.players[3].tricksWon = 0; agAzi.players[3].hand = [];
+agAzi.table.trickWinnerSeat = 2;
+agAzi.advanceAfterTrick();
+assert.equal(agAzi.aziEventSeq, 1, 'Должно сработать событие AZI');
+assert.equal(agAzi.lastRoundSummary.isAziTie, true);
+agAzi.nextRound();
+assert.equal(agAzi.players[0].hand.length, 3);
+assert.equal(agAzi.players[1].hand.length, 3);
+assert.equal(agAzi.players[2].hand.length, 3);
+assert.equal(agAzi.players[3].spectating, true, 'Игрок с 0 взяток должен наблюдать в AZI!');
+assert.equal(agAzi.players[3].hand.length, 0, 'Наблюдателю в AZI карты не раздаются!');
+console.log('✅ АЗИ переигровка только для взяточников (0 взяток = наблюдатель): OK');

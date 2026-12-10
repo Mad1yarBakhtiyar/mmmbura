@@ -283,10 +283,10 @@
             <span id="score-target" class="score-target">(до 3)</span>
           </div>
           <div id="azi-scoreboard" class="match-score-pill hidden">
-            <span>🔥 КОН:</span>
-            <strong id="azi-pot-display">150</strong>
-            <span>фишек</span>
-            <span id="azi-target-display" class="score-target">(до 3 побед)</span>
+            <span>🤚 КОН:</span>
+            <strong id="azi-pot-display">3</strong>
+            <span>удара(ов)</span>
+            <span id="azi-target-display" class="score-target">• Раунд #1</span>
           </div>
         </div>
 
@@ -333,6 +333,7 @@
             </div>
 
             <div class="trick-area">
+              <div id="dealer-banner" class="dealer-banner hidden">🎩 Дилер раздаёт карты…</div>
               <div class="status-timer-wrap">
                 <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
                 <div id="turn-timer-box" class="turn-timer-box hidden">
@@ -357,10 +358,18 @@
               <button id="btn-discard" class="btn btn-danger hidden" type="button" disabled>🙈 Скинуть втёмную</button>
               <button id="btn-declare-31" class="btn btn-gold hidden" type="button">Заявить 31</button>
               <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
-              <!-- Azi bidding buttons -->
-              <button id="btn-azi-call" class="btn btn-success hidden" type="button">✓ Играю</button>
-              <button id="btn-azi-raise" class="btn btn-gold hidden" type="button">⬆ Повысить (+50)</button>
-              <button id="btn-azi-fold" class="btn btn-danger hidden" type="button">✕ Пас</button>
+              <!-- Azi bidding buttons (Hits 3 -> 5..200) -->
+              <button id="btn-azi-call" class="btn btn-success hidden" type="button">✓ Играю (5 ударов)</button>
+              <div id="azi-raise-box" class="azi-raise-box hidden">
+                <input id="azi-raise-input" type="number" min="5" max="200" step="5" value="10" title="Удары (5–200)" />
+                <button id="btn-azi-raise" class="btn btn-gold btn-sm" type="button">⬆ Поднять</button>
+                <button class="btn btn-ghost btn-xs azi-quick-raise" data-hits="10" type="button">10</button>
+                <button class="btn btn-ghost btn-xs azi-quick-raise" data-hits="20" type="button">20</button>
+                <button class="btn btn-ghost btn-xs azi-quick-raise" data-hits="50" type="button">50</button>
+                <button class="btn btn-ghost btn-xs azi-quick-raise" data-hits="100" type="button">100</button>
+                <button class="btn btn-ghost btn-xs azi-quick-raise" data-hits="200" type="button">200</button>
+              </div>
+              <button id="btn-azi-fold" class="btn btn-danger hidden" type="button">✕ Сбросить (3 удара)</button>
             </div>
 
             <div id="my-hand" class="hand my-hand"></div>
@@ -481,6 +490,14 @@
       <div class="meme-box">
         <div id="meme-caption" class="meme-caption"></div>
         <img id="meme-img" class="meme-img" src="" alt="Мем" />
+      </div>
+    </div>
+
+    <!-- HUGE FULL-SCREEN AZI SPLASH -->
+    <div id="azi-splash-overlay" class="azi-splash-overlay hidden">
+      <div class="azi-splash-content">
+        <div class="azi-big-word">AZI</div>
+        <div id="azi-splash-sub" class="azi-splash-sub">Переигровка только для тех, у кого есть взятка!</div>
       </div>
     </div>
   </div>

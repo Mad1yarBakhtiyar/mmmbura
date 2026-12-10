@@ -163,6 +163,7 @@
   const trumpSuitBadge = $('trump-suit-badge');
 
   const statusBanner = $('status-banner');
+  const dealerBanner = $('dealer-banner');
   const turnTimerBox = $('turn-timer-box');
   const turnTimerText = $('turn-timer-text');
   const turnTimerFill = $('turn-timer-fill');
@@ -175,6 +176,8 @@
   const btnDeclare31 = $('btn-declare-31');
   const btnDeclareBura = $('btn-declare-bura');
   const btnAziCall = $('btn-azi-call');
+  const aziRaiseBox = $('azi-raise-box');
+  const aziRaiseInput = $('azi-raise-input');
   const btnAziRaise = $('btn-azi-raise');
   const btnAziFold = $('btn-azi-fold');
 
@@ -203,6 +206,8 @@
   const memeOverlay = $('meme-overlay');
   const memeCaption = $('meme-caption');
   const memeImg = $('meme-img');
+  const aziSplashOverlay = $('azi-splash-overlay');
+  const aziSplashSub = $('azi-splash-sub');
 
   const authModal = $('auth-modal');
   const authModalTitle = $('auth-modal-title');
@@ -249,11 +254,14 @@
   let lastDealSeq = 0;
   let lastPlaySeq = 0;
   let lastBuraEventSeq = 0;
+  let lastAziEventSeq = 0;
   let lastTurnKey = '';
   let turnDeadlineMs = 0;
   let turnTimerInterval = null;
   let memeHideTimer = null;
+  let aziSplashTimer = null;
   let winMemeSentForRound = false;
+  let lastAziRecordedRound = 0;
 
   let trickTimer = null;
   let botTimer = null;
@@ -307,6 +315,22 @@
   memeOverlay.addEventListener('click', () => {
     if (memeHideTimer) { clearTimeout(memeHideTimer); memeHideTimer = null; }
     memeOverlay.classList.add('hidden');
+  });
+
+  function showAziSplash(subtitle) {
+    if (aziSplashTimer) { clearTimeout(aziSplashTimer); aziSplashTimer = null; }
+    aziSplashSub.textContent = subtitle || 'Переигровка только для тех, у кого есть взятка! Остальные смотрят!';
+    aziSplashOverlay.classList.remove('hidden');
+    playMemeSound();
+    aziSplashTimer = setTimeout(() => {
+      aziSplashOverlay.classList.add('hidden');
+      aziSplashTimer = null;
+    }, 3400);
+  }
+
+  aziSplashOverlay.addEventListener('click', () => {
+    if (aziSplashTimer) { clearTimeout(aziSplashTimer); aziSplashTimer = null; }
+    aziSplashOverlay.classList.add('hidden');
   });
 
   function broadcastWinMeme() {
@@ -423,7 +447,7 @@
     try {
       if (activeGameType === 'azi') {
         if (localGame.phase === 'bidding') {
-          localGame.bid(seatIdx, localGame.currentBet > 0 ? 'fold' : 'call');
+          localGame.bid(seatIdx, localGame.currentHits > 3 ? 'fold' : 'call');
         } else if (localGame.phase === 'play') {
           const dec = chooseAziBotAction(localGame, seatIdx);
           if (dec?.cardId) {
@@ -667,6 +691,8 @@
     lastDealSeq = 0;
     lastPlaySeq = 0;
     lastBuraEventSeq = 0;
+    lastAziEventSeq = 0;
+    lastAziRecordedRound = 0;
     lastTurnKey = '';
     selectedCardIds = [];
     dragBeatMap.clear();
@@ -736,7 +762,7 @@
         if (activeGameType === 'azi') {
           const dec = chooseAziBotAction(localGame, seatIdx);
           if (!dec) return;
-          if (dec.action === 'bid') localGame.bid(seatIdx, dec.bidAction);
+          if (dec.action === 'bid') localGame.bid(seatIdx, dec.bidAction, dec.raiseTo ?? null);
           else if (dec.action === 'play_card') {
             localGame.playCard(seatIdx, dec.cardId);
             if (localGame.phase === 'trick_result') scheduleTrickAdvance();
@@ -764,7 +790,7 @@
       if (activeGameType === 'azi') {
         switch (msg.type) {
           case 'azi_bid':
-            localGame.bid(seatIdx, msg.bidAction);
+            localGame.bid(seatIdx, msg.bidAction, msg.raiseTo ?? null);
             syncAuthoritativeState();
             maybeScheduleBotTurn();
             break;
@@ -1325,7 +1351,7 @@
     btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
     btnDeclareBura.classList.toggle('hidden', !gameState.me.canDeclareBura);
     btnAziCall.classList.add('hidden');
-    btnAziRaise.classList.add('hidden');
+    aziRaiseBox.classList.add('hidden');
     btnAziFold.classList.add('hidden');
 
     const selectedCards = selectedCardIds.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
@@ -1374,14 +1400,23 @@
     btnDeclare31.classList.add('hidden');
     btnDeclareBura.classList.add('hidden');
 
-    const isBidding = gameState.phase === 'bidding' && gameState.isMyTurn;
+    const isBidding = gameState.phase === 'bidding' && gameState.isMyTurn && !gameState.me.spectating;
     btnAziCall.classList.toggle('hidden', !isBidding);
-    btnAziRaise.classList.toggle('hidden', !isBidding);
+    aziRaiseBox.classList.toggle('hidden', !isBidding);
     btnAziFold.classList.toggle('hidden', !isBidding);
     if (isBidding) {
-      const callAmt = gameState.me.callAmount || 0;
-      btnAziCall.textContent = callAmt > 0 ? `✓ Уравнять (+${callAmt})` : '✓ Играю';
-      btnAziRaise.disabled = gameState.me.chips < callAmt + 50;
+      const curHits = gameState.currentHits || 3;
+      const myCommitted = gameState.me.committedHits || 3;
+      const nextCall = curHits === 3 ? 5 : curHits;
+      btnAziCall.textContent = curHits === 3 ? '✓ Играю (5 ударов)' : `✓ Уравнять (${nextCall} уд.)`;
+      btnAziFold.textContent = `✕ Сбросить (${myCommitted} уд.)`;
+
+      const minRaise = Math.min(200, Math.max(5, curHits + 1));
+      aziRaiseInput.min = String(minRaise);
+      if (Number(aziRaiseInput.value) < minRaise) {
+        aziRaiseInput.value = String(Math.min(200, curHits < 10 ? 10 : curHits + 10));
+      }
+      btnAziRaise.disabled = curHits >= 200;
     }
   }
 
@@ -1399,13 +1434,15 @@
       if (isBura2v2) {
         const isPartner = seat.teamIdx === gameState.myTeamIdx;
         badgeHtml = `<span class="team-badge ${isPartner ? 'team-a' : 'team-b'}">${isPartner ? 'Напарник' : 'Ком. Б'}</span>`;
-      } else if (isAzi && seat.folded) {
-        badgeHtml = '<span class="team-badge team-b">Пас</span>';
+      } else if (isAzi) {
+        if (seat.isDealer) badgeHtml += '<span class="team-badge team-a">🎩 Дилер</span>';
+        if (seat.spectating) badgeHtml += '<span class="team-badge spectator-badge">👁 Смотрит</span>';
+        else if (seat.folded) badgeHtml += `<span class="team-badge team-b">Сбросил (${seat.roundHitsPenalty} уд.)</span>`;
       }
 
       let statsHtml = '';
       if (isAzi) {
-        statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • ${seat.chips}🪙`;
+        statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • 💥${seat.totalHitsTaken} уд.`;
       } else if (isBuraFfa) {
         const tm = gameState.teams[seat.teamIdx];
         statsHtml = `🏆${tm.wins} • Взяток: ${tm.tricksCount}`;
@@ -1530,9 +1567,21 @@
     deckBackEl.style.backgroundImage = '';
     applyBackSprite(deckBackEl, currentDeckTheme());
 
+    // Trigger HUGE AZI splash when nobody took 2 tricks!
+    if (isAzi && gameState.aziEventSeq > lastAziEventSeq) {
+      lastAziEventSeq = gameState.aziEventSeq;
+      showAziSplash(gameState.lastRoundSummary?.message);
+    }
+
+    // Dealer banner in Azi
+    dealerBanner.classList.toggle('hidden', !isAzi || gameState.phase === 'waiting');
+    if (isAzi && gameState.dealerMessage) {
+      dealerBanner.textContent = gameState.dealerMessage;
+    }
+
     if (isAzi) {
-      aziPotDisplay.textContent = gameState.pot;
-      aziTargetDisplay.textContent = `(до ${gameState.options.targetWins} побед)`;
+      aziPotDisplay.textContent = gameState.currentHits;
+      aziTargetDisplay.textContent = `• Раунд #${gameState.roundNumber}${gameState.isAziReplay ? ' (🔥 AZI)' : ''}`;
     } else if (!isBuraFfa) {
       const myTeam = gameState.teams[gameState.myTeamIdx];
       const oppTeam = gameState.teams[1 - gameState.myTeamIdx];
@@ -1549,7 +1598,8 @@
     myTeamBadge.classList.toggle('hidden', !isBura2v2);
     myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
     if (isAzi) {
-      myStatsLine.innerHTML = `Взяток: <strong>${gameState.me.tricksWon}/2</strong> • Побед: <strong>${gameState.me.wins}</strong> • <strong>${gameState.me.chips}🪙</strong>`;
+      const specTxt = gameState.me.spectating ? ' • 👁 Вы смотрите AZI' : '';
+      myStatsLine.innerHTML = `Взяток: <strong>${gameState.me.tricksWon}/2</strong> • 🏆${gameState.me.wins} • 💥Получено: <strong>${gameState.me.totalHitsTaken} уд.</strong>${specTxt}`;
     } else {
       const myTeam = gameState.teams[gameState.myTeamIdx];
       myStatsLine.innerHTML = `Побед: <strong>${myTeam.wins}/${gameState.options.targetWins}</strong> • Взяток: <strong>${myTeam.tricksCount}</strong> • Очки: <strong>${gameState.me.score !== null ? gameState.me.score : 'скрыто'}</strong>`;
@@ -1568,7 +1618,8 @@
     statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
     if (isAzi) {
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
-      else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? 'Торги: нажмите «Играю», «Повысить» или «Пас»' : `Торги: думает ${activePlayer.name}…`;
+      else if (gameState.me.spectating) statusBanner.textContent = '👁 Переигровка AZI — у вас 0 взяток, вы наблюдаете за раздачей!';
+      else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? `Торги (сейчас ${gameState.currentHits} уд.): Играю, Поднять (5–200) или Сбросить` : `Торги: думает ${activePlayer.name}…`;
       else if (gameState.phase === 'play') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход: перетащите карту на стол или нажмите на неё' : `Ходит ${activePlayer.name}…`;
       else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${gameState.seats[gameState.table.trickWinnerSeat].name}!`;
       else statusBanner.textContent = 'Раунд завершён';
@@ -1607,6 +1658,12 @@
         const wonRound = isAzi ? sum?.winnerSeatIdx === gameState.mySeatIdx : sum?.winnerTeamIdx === gameState.myTeamIdx;
         if (wonRound) playWinSound();
         else if (sum && (isAzi ? sum.winnerSeatIdx !== null : sum.winnerTeamIdx !== null)) playLoseSound();
+
+        // In endless Azi, record each completed non-AZI round to Supabase leaderboard!
+        if (isAzi && sum && !sum.isAziTie && gameState.roundNumber > lastAziRecordedRound && !gameState.me.spectating) {
+          lastAziRecordedRound = gameState.roundNumber;
+          BuraAuth.recordAziResult({ won: wonRound }).then(() => refreshUserAndLeaderboards()).catch(() => {});
+        }
       }
       if (gameState.phase === 'match_over' && !matchStatsRecorded) {
         matchStatsRecorded = true;
@@ -1641,19 +1698,28 @@
     let iWonThis = false;
 
     if (isAzi) {
-      iWonThis = isMatchOver ? gameState.matchWinnerSeatIdx === gameState.mySeatIdx : sum.winnerSeatIdx === gameState.mySeatIdx;
-      summaryBadge.textContent = isMatchOver ? 'Матч АЗИ завершён' : `Раунд #${sum.roundNumber}`;
-      summaryTitle.textContent = isMatchOver
-        ? (iWonThis ? '🏆 Вы выиграли матч АЗИ!' : 'Матч АЗИ завершён')
-        : (sum.isAziTie ? '🔥 АЗИ! Переигровка!' : iWonThis ? '🎉 Вы забрали кон!' : 'Кон забрал соперник');
+      iWonThis = sum.winnerSeatIdx === gameState.mySeatIdx;
+      summaryBadge.textContent = sum.isAziTie ? '🔥 AZI — ПЕРЕИГРОВКА!' : `Раунд #${sum.roundNumber} завершён`;
+      summaryTitle.textContent = sum.isAziTie
+        ? '🔥 AZI!'
+        : iWonThis ? '🏆 Вы выиграли раунд!' : `Победил ${gameState.seats[sum.winnerSeatIdx]?.name || 'Соперник'}`;
       summaryMessage.textContent = sum.message;
       for (const st of sum.standings || []) {
         const box = document.createElement('div');
         box.className = 'summary-score-box';
-        box.innerHTML = `<span>${escapeHtml(st.name)}</span><strong>${st.wins} 🏆</strong><small>${st.chips}🪙 • взяток: ${st.tricksWon}</small>`;
+        const hitLabel = sum.isAziTie
+          ? (st.tricksWon >= 1 ? '🔥 Играет в AZI' : '👁 Смотрит AZI')
+          : st.seatIdx === sum.winnerSeatIdx
+          ? '🏆 Победил (0 ударов)'
+          : st.spectating
+          ? '👁 Наблюдал'
+          : `💥 ${st.roundHitsPenalty} удар(ов)`;
+        box.innerHTML = `<span>${escapeHtml(st.name)}</span><strong>${hitLabel}</strong><small>Побед: ${st.wins} • Всего ударов: ${st.totalHitsTaken}</small>`;
         summaryScores.appendChild(box);
       }
+      btnNextRound.textContent = sum.isAziTie ? '🔥 Начать переигровку AZI' : '▶ Следующая раздача';
     } else {
+      btnNextRound.textContent = 'Следующая партия';
       const myTeamIdx = gameState.myTeamIdx;
       iWonThis = isMatchOver ? gameState.matchWinnerTeamIdx === myTeamIdx : sum.winnerTeamIdx === myTeamIdx;
       summaryBadge.textContent = isMatchOver ? 'Матч завершён' : `Партия #${sum.roundNumber}`;
@@ -1766,7 +1832,22 @@
   btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));
   btnDeclareBura.addEventListener('click', () => dispatchMyAction({ type: 'declare_bura' }));
   btnAziCall.addEventListener('click', () => dispatchMyAction({ type: 'azi_bid', bidAction: 'call' }));
-  btnAziRaise.addEventListener('click', () => dispatchMyAction({ type: 'azi_bid', bidAction: 'raise' }));
+  btnAziRaise.addEventListener('click', () => {
+    const val = Math.min(200, Math.max(5, Number(aziRaiseInput.value) || 10));
+    dispatchMyAction({ type: 'azi_bid', bidAction: 'raise', raiseTo: val });
+  });
+  document.querySelectorAll('.azi-quick-raise').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = Number(btn.dataset.hits);
+      const cur = gameState?.currentHits || 3;
+      if (target <= cur) {
+        showToast(`Ставка уже ${cur} ударов — выберите число больше!`, true);
+        return;
+      }
+      aziRaiseInput.value = String(target);
+      dispatchMyAction({ type: 'azi_bid', bidAction: 'raise', raiseTo: target });
+    });
+  });
   btnAziFold.addEventListener('click', () => dispatchMyAction({ type: 'azi_bid', bidAction: 'fold' }));
   btnNextRound.addEventListener('click', () => dispatchMyAction({ type: 'next_round' }));
   btnRematch.addEventListener('click', () => dispatchMyAction({ type: 'rematch' }));

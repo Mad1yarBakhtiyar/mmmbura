@@ -1,7 +1,7 @@
-// Authentic 27-card Azi (Ази) card game engine + AI bot
-// 3 suits (hearts, diamonds, spades), ranks 6..A, 2-4 players, bidding (Кон/Торги), 3 tricks, first to 2 tricks wins, tie = АЗИ!
+// Authentic 27-card Azi (Ази) engine — Hits on fingers (Удары колодой: кон 3, повышение 5..200),
+// True AZI replay (only players with >=1 trick get cards, 0-trick players spectate), Dealer, Endless rounds!
 (function (global) {
-  const AZI_SUITS = ['hearts', 'diamonds', 'spades']; // 3 suits × 9 ranks = 27 cards
+  const AZI_SUITS = ['hearts', 'diamonds', 'spades']; // 27 cards (3 suits × 9 ranks)
   const AZI_RANKS = ['6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   const AZI_STRENGTH = { '6': 0, '7': 1, '8': 2, '9': 3, '10': 4, J: 5, Q: 6, K: 7, A: 8 };
 
@@ -58,10 +58,11 @@
       this.options = {
         gameType: 'azi',
         playerCount,
-        targetWins: Number(options.targetWins) || 3,
         deckTheme: options.deckTheme || 'classic',
         turnTimeoutSec,
-        ante: 50,
+        baseHits: 3, // Кон = 3 удара
+        minRaise: 5,
+        maxRaise: 200,
       };
       this.playerCount = playerCount;
       this.players = [];
@@ -72,35 +73,38 @@
           name: `Игрок ${i + 1}`,
           isBot: false,
           hand: [],
-          chips: 1000,
-          currentBet: 0,
+          committedHits: 3,   // How many hits this player has agreed to so far in current round
+          roundHitsPenalty: 0, // Hits received at end of round
+          totalHitsTaken: 0,   // Running total of hits across session
           folded: false,
+          spectating: false,   // True during AZI replay if player had 0 tricks
           actedInBid: false,
           tricksWon: 0,
           wins: 0,
         });
       }
 
-      this.phase = 'waiting'; // waiting | bidding | play | trick_result | round_over | match_over
+      this.phase = 'waiting'; // waiting | bidding | play | trick_result | round_over
       this.deck = [];
       this.trumpCard = null;
       this.trumpSuit = null;
-      this.pot = 0;
-      this.currentBet = 0;
+      this.currentHits = 3; // Current stake in hits (starts at 3, raises 5..200)
       this.dealerIdx = 0;
+      this.dealerMessage = 'Дилер готовит колоду…';
       this.turnSeatIdx = 0;
       this.roundNumber = 0;
       this.dealSeq = 0;
-      this.isAziCarryover = false;
+      this.aziEventSeq = 0;
+      this.isAziReplay = false;
+      this.aziEligibleSeats = null; // Set of seatIdx eligible in AZI replay
       this.table = this.createEmptyTable();
       this.lastRoundSummary = null;
-      this.matchWinnerSeatIdx = null;
     }
 
     createEmptyTable() {
       return {
         leadSuit: null,
-        plays: [], // { seatIdx, playerName, card }
+        plays: [],
         trickWinnerSeat: null,
         lastPlaySeq: 0,
       };
@@ -118,98 +122,122 @@
 
     startMatch() {
       for (const p of this.players) {
-        p.chips = 1000;
         p.wins = 0;
+        p.totalHitsTaken = 0;
       }
-      this.pot = 0;
       this.roundNumber = 0;
-      this.isAziCarryover = false;
-      this.matchWinnerSeatIdx = null;
+      this.isAziReplay = false;
+      this.aziEligibleSeats = null;
       this.dealerIdx = randomInt(this.playerCount);
-      this.startRound(false);
+      this.startRound(false, null);
     }
 
-    startRound(carryoverPot = false) {
+    startRound(isAziReplay = false, eligibleSeats = null) {
       this.roundNumber += 1;
       this.dealSeq += 1;
       this.deck = createAziDeck();
       this.table = this.createEmptyTable();
       this.lastRoundSummary = null;
+      this.isAziReplay = Boolean(isAziReplay);
+      this.aziEligibleSeats = eligibleSeats ? new Set(eligibleSeats) : null;
 
-      if (!carryoverPot) {
-        this.pot = 0;
-        this.isAziCarryover = false;
-      } else {
-        this.isAziCarryover = true;
+      if (!this.isAziReplay) {
+        this.currentHits = this.options.baseHits; // 3 удара
+        this.dealerIdx = (this.dealerIdx + 1) % this.playerCount;
       }
 
       for (const p of this.players) {
         p.hand = [];
-        p.folded = false;
-        p.actedInBid = false;
         p.tricksWon = 0;
-        p.currentBet = 0;
-        const ante = Math.min(p.chips, this.options.ante);
-        p.chips -= ante;
-        this.pot += ante;
+        p.roundHitsPenalty = 0;
+        p.actedInBid = false;
+
+        if (this.isAziReplay && this.aziEligibleSeats && !this.aziEligibleSeats.has(p.seatIdx)) {
+          // 0-trick players sit out and watch the AZI replay!
+          p.spectating = true;
+          p.folded = true;
+          p.committedHits = 0;
+        } else {
+          p.spectating = false;
+          p.folded = false;
+          p.committedHits = this.currentHits;
+        }
       }
 
+      // Dealer deals 3 cards ONLY to active (non-spectating) players!
+      const participants = this.players.filter((p) => !p.spectating);
       for (let c = 0; c < 3; c++) {
-        for (let i = 0; i < this.playerCount; i++) {
-          this.players[i].hand.push(this.deck.pop());
+        for (const p of participants) {
+          if (this.deck.length > 0) p.hand.push(this.deck.pop());
         }
       }
 
       this.trumpCard = this.deck.pop();
       this.trumpSuit = this.trumpCard.suit;
-      this.currentBet = 0;
-      this.dealerIdx = (this.dealerIdx + 1) % this.playerCount;
-      this.turnSeatIdx = (this.dealerIdx + 1) % this.playerCount;
-      this.phase = 'bidding';
+      this.turnSeatIdx = this.nextActiveSeat(this.dealerIdx);
+
+      const dealerName = this.players[this.dealerIdx].name;
+      if (this.isAziReplay) {
+        this.dealerMessage = `🎩 Дилер (${dealerName}) пересдал карты для AZI! Ставка: ${this.currentHits} ударов`;
+        // During AZI replay, players can go straight into bidding (can raise further!) or play
+        this.phase = 'bidding';
+      } else {
+        this.dealerMessage = `🎩 Дилер (${dealerName}) раздал карты! Кон: ${this.currentHits} удара`;
+        this.phase = 'bidding';
+      }
     }
 
     activePlayers() {
-      return this.players.filter((p) => !p.folded);
+      return this.players.filter((p) => !p.folded && !p.spectating);
     }
 
     nextActiveSeat(fromSeat) {
       for (let step = 1; step <= this.playerCount; step++) {
         const idx = (fromSeat + step) % this.playerCount;
-        if (!this.players[idx].folded) return idx;
+        if (!this.players[idx].folded && !this.players[idx].spectating) return idx;
       }
       return fromSeat;
     }
 
-    bid(seatIdx, action) {
+    /**
+     * action: 'fold' | 'call' | 'raise'
+     * raiseTo: target hits (5..200) when action === 'raise'
+     */
+    bid(seatIdx, action, raiseTo = null) {
       if (this.phase !== 'bidding') throw new Error('Торги уже завершены');
       if (seatIdx !== this.turnSeatIdx) throw new Error('Сейчас не ваша очередь');
       const p = this.players[seatIdx];
-      if (p.folded) throw new Error('Вы уже спасовали');
+      if (p.folded || p.spectating) throw new Error('Вы не участвуете в торгах');
 
       if (action === 'fold') {
+        // Player folds ("зассал и бросил") -> STILL takes whatever committedHits they already matched!
         p.folded = true;
         p.actedInBid = true;
+        p.roundHitsPenalty = p.committedHits;
+        p.totalHitsTaken += p.committedHits;
+        this.dealerMessage = `🎩 ${p.name} сбросил карты — получает ${p.committedHits} удар(ов) по пальцам!`;
       } else if (action === 'call') {
-        const diff = Math.max(0, this.currentBet - p.currentBet);
-        const pay = Math.min(p.chips, diff);
-        p.chips -= pay;
-        p.currentBet += pay;
-        this.pot += pay;
-        p.actedInBid = true;
-      } else if (action === 'raise') {
-        const raiseAmt = 50;
-        const target = this.currentBet + raiseAmt;
-        const diff = Math.max(0, target - p.currentBet);
-        const pay = Math.min(p.chips, diff);
-        p.chips -= pay;
-        p.currentBet += pay;
-        this.pot += pay;
-        this.currentBet = Math.max(this.currentBet, p.currentBet);
-        // Others need to respond to raise
-        for (const other of this.players) {
-          if (!other.folded && other.seatIdx !== seatIdx) other.actedInBid = false;
+        // Matches currentHits (if currentHits is 3 and player stays in, bump commitment to currentHits or 5?
+        // User rule: "кон будет 3 удар и если ты бросаешь карту то 3 раза, а если продолжил играть тогда 5")
+        if (this.currentHits === 3) {
+          this.currentHits = 5;
+          for (const other of this.activePlayers()) {
+            if (other.seatIdx !== seatIdx) other.actedInBid = false;
+          }
         }
+        p.committedHits = this.currentHits;
         p.actedInBid = true;
+        this.dealerMessage = `🎩 ${p.name} в игре (${p.committedHits} ударов)!`;
+      } else if (action === 'raise') {
+        const minValid = Math.max(this.options.minRaise, this.currentHits + 1);
+        const target = Math.min(this.options.maxRaise, Math.max(minValid, Math.round(Number(raiseTo) || (this.currentHits + 5))));
+        this.currentHits = target;
+        p.committedHits = target;
+        p.actedInBid = true;
+        for (const other of this.activePlayers()) {
+          if (other.seatIdx !== seatIdx) other.actedInBid = false;
+        }
+        this.dealerMessage = `🎩 ${p.name} поднял ставку до ${target} ударов!`;
       } else {
         throw new Error('Некорректное действие в торгах');
       }
@@ -220,16 +248,17 @@
         this.finishRound(
           sole.seatIdx,
           'fold_win',
-          `Все спасовали — ${sole.name} забирает кон (${this.pot} фишек)!`
+          `Все сбросили! ${sole.name} победил без боя (проигравшие получают свои удары)!`
         );
         return;
       }
 
-      const allActed = active.every((pl) => pl.actedInBid && (pl.currentBet >= this.currentBet || pl.chips === 0));
-      if (allActed) {
+      const allMatched = active.every((pl) => pl.actedInBid && pl.committedHits >= this.currentHits);
+      if (allMatched) {
         this.phase = 'play';
         this.turnSeatIdx = this.nextActiveSeat(this.dealerIdx);
         this.table = this.createEmptyTable();
+        this.dealerMessage = `🎩 Торги закрыты (${this.currentHits} ударов)! Первый ход: ${this.players[this.turnSeatIdx].name}`;
       } else {
         this.turnSeatIdx = this.nextActiveSeat(seatIdx);
       }
@@ -255,7 +284,6 @@
 
       const active = this.activePlayers();
       if (this.table.plays.length >= active.length) {
-        // Determine trick winner
         let winPlay = this.table.plays[0];
         for (let i = 1; i < this.table.plays.length; i++) {
           const cur = this.table.plays[i];
@@ -276,23 +304,28 @@
       const winSeat = this.table.trickWinnerSeat;
       const winner = this.players[winSeat];
 
-      // First to 2 tricks wins immediately!
+      // First to 2 tricks wins!
       if (winner.tricksWon >= 2) {
         this.finishRound(
           winSeat,
           'two_tricks',
-          `${winner.name} взял 2 взятки и забирает кон (${this.pot} фишек)!`
+          `🏆 ${winner.name} взял 2 взятки! Все остальные игроки получают удары по пальцам!`
         );
         return;
       }
 
-      // If hands are empty and nobody got 2 tricks -> АЗИ!
       const active = this.activePlayers();
       if (active.every((p) => p.hand.length === 0)) {
+        // Nobody reached 2 tricks -> TRUE AZI!
+        // Only players with >= 1 trick play the AZI replay; players with 0 tricks become spectators!
+        const trickHolders = active.filter((p) => p.tricksWon >= 1).map((p) => p.seatIdx);
+        this.aziEventSeq += 1;
+        this.aziEligibleSeats = new Set(trickHolders);
+        const names = trickHolders.map((i) => this.players[i].name).join(', ');
         this.finishRound(
           null,
           'azi_tie',
-          `🔥 АЗИ! Никто не взял 2 взятки — кон (${this.pot} фишек) переходит на следующий раунд!`
+          `🔥 AZI! Переигровка ТОЛЬКО для тех, у кого есть взятка: ${names}. Остальные смотрят!`
         );
         return;
       }
@@ -304,8 +337,17 @@
 
     finishRound(winnerSeatIdx, reason, message) {
       if (winnerSeatIdx !== null) {
-        this.players[winnerSeatIdx].chips += this.pot;
         this.players[winnerSeatIdx].wins += 1;
+        this.players[winnerSeatIdx].roundHitsPenalty = 0;
+
+        // Every active non-winner loses and takes currentHits! (Folded players already got their committedHits)
+        for (const p of this.players) {
+          if (p.seatIdx === winnerSeatIdx || p.spectating) continue;
+          if (!p.folded) {
+            p.roundHitsPenalty = this.currentHits;
+            p.totalHitsTaken += this.currentHits;
+          }
+        }
       }
 
       this.lastRoundSummary = {
@@ -313,37 +355,37 @@
         winnerSeatIdx,
         reason,
         message,
-        pot: this.pot,
+        currentHits: this.currentHits,
         isAziTie: winnerSeatIdx === null,
+        aziEligibleSeats: this.aziEligibleSeats ? [...this.aziEligibleSeats] : null,
         standings: this.players.map((p) => ({
           seatIdx: p.seatIdx,
           name: p.name,
           wins: p.wins,
           tricksWon: p.tricksWon,
-          chips: p.chips,
+          roundHitsPenalty: p.roundHitsPenalty,
+          totalHitsTaken: p.totalHitsTaken,
           folded: p.folded,
+          spectating: p.spectating,
         })),
       };
 
-      if (winnerSeatIdx !== null && this.players[winnerSeatIdx].wins >= this.options.targetWins) {
-        this.matchWinnerSeatIdx = winnerSeatIdx;
-        this.phase = 'match_over';
-      } else {
-        this.phase = 'round_over';
-      }
+      // Endless mode: always stay in round_over so players can keep playing round after round!
+      this.phase = 'round_over';
     }
 
     nextRound() {
       if (this.phase !== 'round_over') throw new Error('Раунд ещё не завершён');
-      const carry = Boolean(this.lastRoundSummary?.isAziTie);
-      this.startRound(carry);
+      const isAzi = Boolean(this.lastRoundSummary?.isAziTie);
+      const eligible = isAzi ? this.lastRoundSummary.aziEligibleSeats : null;
+      this.startRound(isAzi, eligible);
     }
 
     getStateForPlayer(viewerIdx) {
       const me = this.players[viewerIdx];
-      const revealAll = this.phase === 'round_over' || this.phase === 'match_over';
+      const revealAll = this.phase === 'round_over';
       const legalIds =
-        this.phase === 'play' && this.turnSeatIdx === viewerIdx
+        this.phase === 'play' && this.turnSeatIdx === viewerIdx && !me.folded && !me.spectating
           ? getAziLegalCards(me.hand, this.table.leadSuit, this.trumpSuit).map((c) => c.id)
           : [];
 
@@ -352,23 +394,29 @@
         phase: this.phase,
         roundNumber: this.roundNumber,
         dealSeq: this.dealSeq,
+        aziEventSeq: this.aziEventSeq,
+        isAziReplay: this.isAziReplay,
+        dealerIdx: this.dealerIdx,
+        dealerMessage: this.dealerMessage,
         options: this.options,
         mySeatIdx: viewerIdx,
         turnSeatIdx: this.turnSeatIdx,
-        isMyTurn: (this.phase === 'bidding' || this.phase === 'play') && this.turnSeatIdx === viewerIdx,
-        pot: this.pot,
-        currentBet: this.currentBet,
-        isAziCarryover: this.isAziCarryover,
+        isMyTurn: (this.phase === 'bidding' || this.phase === 'play') && this.turnSeatIdx === viewerIdx && !me.spectating,
+        currentHits: this.currentHits,
         trumpSuit: this.trumpSuit,
         trumpCard: this.trumpCard,
         seats: this.players.map((p) => ({
           seatIdx: p.seatIdx,
           name: p.name,
           isBot: p.isBot,
-          chips: p.chips,
+          isDealer: p.seatIdx === this.dealerIdx,
           wins: p.wins,
           tricksWon: p.tricksWon,
+          committedHits: p.committedHits,
+          roundHitsPenalty: p.roundHitsPenalty,
+          totalHitsTaken: p.totalHitsTaken,
           folded: p.folded,
+          spectating: p.spectating,
           handCount: p.hand.length,
           hand: p.seatIdx === viewerIdx || revealAll ? p.hand : null,
           isTurn: (this.phase === 'bidding' || this.phase === 'play') && this.turnSeatIdx === p.seatIdx,
@@ -378,11 +426,12 @@
           name: me.name,
           hand: me.hand,
           legalCardIds: legalIds,
-          chips: me.chips,
           wins: me.wins,
           tricksWon: me.tricksWon,
+          committedHits: me.committedHits,
+          totalHitsTaken: me.totalHitsTaken,
           folded: me.folded,
-          callAmount: Math.max(0, this.currentBet - me.currentBet),
+          spectating: me.spectating,
         },
         table: {
           leadSuit: this.table.leadSuit,
@@ -391,29 +440,34 @@
           lastPlaySeq: this.table.lastPlaySeq,
         },
         lastRoundSummary: this.lastRoundSummary,
-        matchWinnerSeatIdx: this.matchWinnerSeatIdx,
       };
     }
   }
 
   function chooseAziBotAction(game, seatIdx) {
     const p = game.players[seatIdx];
+    if (p.spectating || p.folded) return null;
+
     if (game.phase === 'bidding' && game.turnSeatIdx === seatIdx) {
       const trumpCount = p.hand.filter((c) => c.suit === game.trumpSuit).length;
       const highCount = p.hand.filter((c) => AZI_STRENGTH[c.rank] >= 6).length;
       const strength = trumpCount * 2 + highCount;
-      if (game.currentBet > 0 && strength < 2 && Math.random() < 0.55) {
+
+      if (game.currentHits >= 20 && strength < 3 && Math.random() < 0.6) {
         return { action: 'bid', bidAction: 'fold' };
       }
-      if (strength >= 4 && game.currentBet < 100 && p.chips >= 100 && Math.random() < 0.45) {
-        return { action: 'bid', bidAction: 'raise' };
+      if (game.currentHits >= 10 && strength < 2 && Math.random() < 0.5) {
+        return { action: 'bid', bidAction: 'fold' };
+      }
+      if (strength >= 5 && game.currentHits < 25 && Math.random() < 0.35) {
+        const nextRaise = game.currentHits < 10 ? 10 : Math.min(200, game.currentHits + 10);
+        return { action: 'bid', bidAction: 'raise', raiseTo: nextRaise };
       }
       return { action: 'bid', bidAction: 'call' };
     }
 
     if (game.phase === 'play' && game.turnSeatIdx === seatIdx) {
       const legal = getAziLegalCards(p.hand, game.table.leadSuit, game.trumpSuit);
-      // If leading, play strongest trump or highest card
       if (!game.table.leadSuit) {
         const sorted = [...legal].sort((a, b) => {
           const at = a.suit === game.trumpSuit ? 10 : 0;
@@ -423,7 +477,6 @@
         return { action: 'play_card', cardId: sorted[0].id };
       }
 
-      // Following: find current winning card on table
       let bestTable = game.table.plays[0].card;
       for (let i = 1; i < game.table.plays.length; i++) {
         if (compareAziCards(game.table.plays[i].card, bestTable, game.table.leadSuit, game.trumpSuit) > 0) {
@@ -433,10 +486,8 @@
       const winners = legal
         .filter((c) => compareAziCards(c, bestTable, game.table.leadSuit, game.trumpSuit) > 0)
         .sort((a, b) => AZI_STRENGTH[a.rank] - AZI_STRENGTH[b.rank]);
-      if (winners.length > 0) {
-        return { action: 'play_card', cardId: winners[0].id };
-      }
-      // Otherwise dump lowest legal card
+      if (winners.length > 0) return { action: 'play_card', cardId: winners[0].id };
+
       const losers = [...legal].sort((a, b) => AZI_STRENGTH[a.rank] - AZI_STRENGTH[b.rank]);
       return { action: 'play_card', cardId: losers[0].id };
     }
