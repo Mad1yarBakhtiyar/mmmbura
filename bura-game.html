@@ -1,0 +1,3222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Бура Онлайн — 1v1 и 2v2 с друзьями</title>
+  <style>
+:root {
+  --bg-dark: #091310;
+  --felt-center: #145338;
+  --felt-edge: #0b2d1f;
+  --wood-border: #3a2415;
+  --gold: #eab308;
+  --gold-light: #fde047;
+  --panel-bg: rgba(15, 29, 24, 0.88);
+  --panel-border: rgba(234, 179, 8, 0.22);
+  --text-main: #f3f7f5;
+  --text-muted: #9bb5aa;
+  --card-bg: #fffdf8;
+  --red: #dc2626;
+  --black: #18181b;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  background: radial-gradient(circle at top, #133828 0%, #091310 70%);
+  color: var(--text-main);
+  min-height: 100vh;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+.hidden { display: none !important; }
+.screen { display: none; min-height: 100vh; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* Buttons */
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease, filter 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-lg { padding: 13px 20px; font-size: 1rem; }
+.btn-sm { padding: 7px 12px; font-size: 0.85rem; }
+.btn-xs { padding: 4px 8px; font-size: 0.76rem; }
+
+.btn-gold { background: linear-gradient(135deg, #eab308, #ca8a04); color: #1c1304; box-shadow: 0 4px 16px rgba(234, 179, 8, 0.3); }
+.btn-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+.btn-success { background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 4px 14px rgba(22, 163, 74, 0.4); }
+.btn-danger { background: linear-gradient(135deg, #dc2626, #b91c1c); box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35); }
+.btn-ghost { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text-main); }
+.btn-bura {
+  background: linear-gradient(135deg, #f97316, #eab308);
+  color: #1c1304;
+  animation: pulseGlow 1.4s infinite ease-in-out;
+}
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 14px rgba(249, 115, 22, 0.55); transform: scale(1); }
+  50% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.9); transform: scale(1.04); }
+}
+
+/* Badges & Pills */
+.badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.badge-connected { color: #86efac; border-color: rgba(134, 239, 172, 0.35); background: rgba(22, 163, 74, 0.18); }
+.badge-connecting { color: #fde047; border-color: rgba(253, 224, 71, 0.35); }
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.user-pill-stats { color: var(--gold-light); font-size: 0.8rem; }
+
+.team-badge {
+  font-size: 0.7rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.team-a { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.5); }
+.team-b { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5); }
+.team-a-text { color: #93c5fd; }
+.team-b-text { color: #fca5a5; }
+
+/* LOBBY */
+.lobby-container { width: 100%; max-width: 1080px; margin: 0 auto; padding: 26px 18px 44px; }
+.lobby-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-suits {
+  width: 54px; height: 54px; border-radius: 14px;
+  background: linear-gradient(145deg, #fffdf8, #e8e2d5);
+  display: grid; grid-template-columns: 1fr 1fr; place-items: center;
+  font-size: 1.3rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.suit-red { color: var(--red); }
+.suit-black { color: var(--black); }
+.brand h1 {
+  font-size: 1.8rem; letter-spacing: 0.06em;
+  background: linear-gradient(90deg, #fde047, #ffffff);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.subtitle { color: var(--text-muted); font-size: 0.9rem; }
+.header-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.lobby-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 20px; }
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(8px);
+}
+.panel h2 { font-size: 1.15rem; margin-bottom: 14px; color: #fde68a; }
+.panel-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.panel-header-row h2 { margin-bottom: 0; }
+
+.form-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.form-group label { font-size: 0.82rem; color: var(--text-muted); }
+
+input[type="text"], input[type="password"], select {
+  width: 100%; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.35); color: var(--text-main); font-size: 0.94rem; outline: none;
+}
+input:focus, select:focus { border-color: var(--gold); }
+select option { background: #10241c; color: #fff; }
+
+.settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.primary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.divider { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--text-muted); font-size: 0.82rem; }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.12); }
+.join-code-row { display: flex; gap: 10px; }
+.join-code-row input { text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* Leaderboard */
+.leaderboard-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.tab-btn {
+  padding: 8px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05); color: var(--text-muted); font-weight: 600; cursor: pointer;
+}
+.tab-btn.active {
+  background: rgba(234, 179, 8, 0.2); border-color: var(--gold); color: var(--gold-light);
+}
+.leaderboard-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+.lb-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lb-left { display: flex; align-items: center; gap: 10px; }
+.lb-rank {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; font-size: 0.82rem; background: rgba(255, 255, 255, 0.1);
+}
+.lb-rank.top1 { background: #eab308; color: #1c1304; }
+.lb-rank.top2 { background: #cbd5e1; color: #0f172a; }
+.lb-rank.top3 { background: #d97706; color: #fff; }
+.lb-name { font-weight: 600; font-size: 0.94rem; }
+.lb-sub { font-size: 0.76rem; color: var(--text-muted); }
+.lb-score { text-align: right; font-weight: 800; color: var(--gold-light); font-size: 0.95rem; }
+.empty-state {
+  text-align: center; color: var(--text-muted); padding: 30px 14px; font-size: 0.9rem;
+  border: 1px dashed rgba(255, 255, 255, 0.14); border-radius: 10px;
+}
+
+/* GAME TOPBAR */
+.game-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 16px; background: rgba(7, 16, 13, 0.92);
+  border-bottom: 1px solid rgba(234, 179, 8, 0.2); gap: 10px; flex-wrap: wrap;
+}
+.topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.room-pill {
+  background: rgba(234, 179, 8, 0.14); border: 1px solid rgba(234, 179, 8, 0.35);
+  color: #fde68a; padding: 6px 12px; border-radius: 999px; font-size: 0.84rem; cursor: pointer;
+}
+.match-score-pill {
+  display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.07);
+  padding: 6px 14px; border-radius: 999px; font-size: 0.92rem;
+}
+.match-score-pill strong { color: var(--gold-light); font-size: 1.05rem; }
+.score-target { color: var(--text-muted); font-size: 0.8rem; }
+
+/* TABLE LAYOUT */
+.table-layout {
+  flex: 1; display: flex; padding: 12px; gap: 12px;
+  max-width: 1420px; width: 100%; margin: 0 auto;
+}
+.felt-table {
+  flex: 1; position: relative; border-radius: 24px;
+  background: radial-gradient(ellipse at center, var(--felt-center) 0%, var(--felt-edge) 85%);
+  border: 7px solid var(--wood-border);
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.55), 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 14px 18px; min-height: calc(100vh - 86px); overflow: hidden;
+}
+
+/* Waiting Overlay */
+.waiting-overlay {
+  position: absolute; inset: 0; background: rgba(6, 18, 13, 0.84); backdrop-filter: blur(5px);
+  z-index: 20; display: flex; align-items: center; justify-content: center; padding: 18px;
+}
+.waiting-card {
+  background: var(--panel-bg); border: 1px solid var(--panel-border);
+  border-radius: 18px; padding: 24px 28px; text-align: center; max-width: 440px; width: 100%;
+}
+.waiting-card h3 { margin: 12px 0 6px; color: #fde68a; }
+.waiting-card p { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 14px; }
+.waiting-code-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(234, 179, 8, 0.35);
+  border-radius: 12px; padding: 10px 14px;
+}
+.waiting-code-box span { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.14em; color: var(--gold-light); }
+.waiting-players-list {
+  margin-top: 12px; display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 0.85rem;
+}
+.waiting-player-row {
+  display: flex; justify-content: space-between; padding: 6px 10px;
+  border-radius: 8px; background: rgba(255, 255, 255, 0.06);
+}
+.spinner {
+  width: 36px; height: 36px; border: 3px solid rgba(234, 179, 8, 0.25);
+  border-top-color: var(--gold); border-radius: 50%; margin: 0 auto; animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Seats */
+.player-zone { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.middle-row {
+  flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.side-zone {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 118px;
+}
+.side-hand {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.side-hand .card-back, .side-hand .card {
+  width: 52px; height: 34px; border-radius: 6px;
+}
+.player-info {
+  display: flex; align-items: center; gap: 9px;
+  background: rgba(0, 0, 0, 0.36); padding: 6px 13px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.side-info { border-radius: 14px; padding: 6px 10px; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; background: rgba(255, 255, 255, 0.12);
+  display: grid; place-items: center; font-size: 1rem; flex-shrink: 0;
+}
+.avatar-me { background: rgba(234, 179, 8, 0.22); }
+.player-name-row { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.9rem; flex-wrap: wrap; }
+.turn-tag {
+  font-size: 0.7rem; padding: 2px 7px; border-radius: 999px;
+  background: var(--gold); color: #1c1304; font-weight: 800;
+}
+.player-stats { font-size: 0.78rem; color: var(--text-muted); }
+.player-stats strong { color: #fff; }
+
+/* Center Zone */
+.center-zone {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 26px; padding: 8px 0;
+}
+.deck-area { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 115px; }
+.deck-stack { position: relative; width: 114px; height: 116px; display: flex; align-items: center; justify-content: center; }
+.trump-card-slot { position: absolute; left: 32px; top: 50%; transform: translateY(-50%) rotate(90deg); z-index: 1; }
+.trump-card-slot .card { width: 72px; height: 102px; cursor: default; }
+.deck-back { position: relative; z-index: 2; width: 72px; height: 102px; transform: translateX(-16px); display: flex; align-items: center; justify-content: center; }
+.deck-back.empty { opacity: 0.22; border-style: dashed; background: transparent; }
+.deck-count {
+  background: rgba(0, 0, 0, 0.74); color: var(--gold-light); padding: 3px 9px;
+  border-radius: 999px; font-weight: 800; font-size: 0.9rem; border: 1px solid rgba(234, 179, 8, 0.45);
+}
+.trump-label { font-size: 0.82rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.trump-suit-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 7px; background: #fffdf8; font-size: 1.15rem; font-weight: 700;
+}
+
+.trick-area {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 190px;
+}
+.status-banner {
+  background: rgba(0, 0, 0, 0.38); border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 6px 16px; border-radius: 999px; font-size: 0.88rem; color: #e2f5ec; text-align: center;
+}
+.status-banner.my-turn {
+  border-color: rgba(234, 179, 8, 0.65); background: rgba(234, 179, 8, 0.16); color: #fef08a; font-weight: 600;
+}
+
+.table-cards {
+  display: flex; align-items: flex-start; justify-content: center; gap: 14px;
+  min-height: 136px; flex-wrap: wrap;
+}
+.play-group {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px; padding: 7px 9px;
+}
+.play-group.winning-play {
+  border-color: rgba(234, 179, 8, 0.65);
+  box-shadow: 0 0 18px rgba(234, 179, 8, 0.22);
+}
+.play-group-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 600; }
+.play-group-cards { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.play-group-cards .card, .play-group-cards .card-back { width: 72px; height: 104px; }
+.play-group-cards .card-center-suit { font-size: 1.75rem; }
+.play-group-cards .card-rank { font-size: 0.96rem; }
+
+.trick-outcome {
+  font-size: 0.9rem; font-weight: 700; padding: 6px 15px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.trick-outcome.win { color: #86efac; border-color: rgba(134, 239, 172, 0.45); }
+.trick-outcome.lose { color: #fca5a5; border-color: rgba(252, 165, 165, 0.45); }
+
+/* CARDS & ANIMATIONS */
+.hand { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 126px; flex-wrap: wrap; }
+.opponent-hand { min-height: 82px; gap: 6px; }
+
+.card, .card-back {
+  width: 86px; height: 124px; border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+  position: relative; transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.opponent-hand .card-back, .opponent-hand .card { width: 58px; height: 84px; border-radius: 7px; }
+
+.card {
+  background: var(--card-bg); border: 1px solid #d6d3cb;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 6px 7px; color: var(--black);
+}
+.card.red { color: var(--red); }
+.card.trump-card-glow { box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.85), 0 8px 20px rgba(0, 0, 0, 0.45); }
+.my-hand .card { cursor: pointer; }
+.my-hand .card:hover { transform: translateY(-10px); }
+.my-hand .card.selected {
+  transform: translateY(-22px);
+  box-shadow: 0 0 0 3px var(--gold), 0 16px 28px rgba(0, 0, 0, 0.55);
+}
+
+.card-order-badge {
+  position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+  width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #1c1304;
+  font-size: 0.78rem; font-weight: 800; display: grid; place-items: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+.card-corner { display: flex; flex-direction: column; align-items: center; line-height: 1; width: fit-content; }
+.card-corner.bottom { align-self: flex-end; transform: rotate(180deg); }
+.card-rank { font-size: 1.08rem; font-weight: 800; }
+.card-suit-sm { font-size: 0.9rem; }
+.card-center-suit { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 2.15rem; opacity: 0.92; }
+.card-pts-tag {
+  position: absolute; top: 5px; right: 6px; font-size: 0.62rem; font-weight: 700;
+  color: #78716c; background: rgba(0, 0, 0, 0.06); padding: 1px 4px; border-radius: 4px;
+}
+.card-back {
+  background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 6px, #172554 6px, #172554 12px);
+  border: 3px solid #f8fafc;
+}
+
+/* Dealing Animation (fly in from deck) */
+.card-deal-anim {
+  animation: dealFlyIn 0.42s cubic-bezier(0.2, 0.85, 0.3, 1.05) backwards;
+}
+@keyframes dealFlyIn {
+  0% {
+    opacity: 0;
+    transform: translate(-120px, -110px) scale(0.5) rotate(-18deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+}
+
+/* Throw Card Animation (fly onto table) */
+.card-throw-anim {
+  animation: throwCard 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes throwCard {
+  0% {
+    opacity: 0;
+    transform: translateY(42px) scale(1.18) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.action-bar { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; flex-wrap: wrap; }
+
+/* CHAT */
+.chat-panel {
+  width: 260px; background: var(--panel-bg); border: 1px solid var(--panel-border);
+  border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 86px);
+}
+.chat-header { padding: 11px 14px; font-weight: 700; font-size: 0.9rem; color: #fde68a; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.chat-messages { flex: 1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; font-size: 0.84rem; }
+.chat-msg { background: rgba(255, 255, 255, 0.06); padding: 6px 9px; border-radius: 9px; word-break: break-word; }
+.chat-msg.me { background: rgba(37, 99, 235, 0.25); align-self: flex-end; }
+.chat-msg-author { font-size: 0.7rem; color: var(--text-muted); margin-bottom: 2px; }
+.quick-emotes { display: flex; gap: 5px; padding: 6px 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); flex-wrap: wrap; }
+.emote-btn { background: rgba(255, 255, 255, 0.08); border: none; border-radius: 7px; padding: 4px 7px; color: #fff; cursor: pointer; font-size: 0.8rem; }
+.emote-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.chat-form { display: flex; gap: 6px; padding: 8px; }
+.chat-form input { padding: 7px 9px; font-size: 0.84rem; }
+
+/* MODALS */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.74); backdrop-filter: blur(4px);
+  z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-card {
+  background: #10241c; border: 1px solid rgba(234, 179, 8, 0.35); border-radius: 18px;
+  padding: 22px; max-width: 540px; width: 100%; max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+.auth-card { max-width: 400px; }
+.auth-hint { margin-top: 12px; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
+.modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+.summary-card { text-align: center; max-width: 480px; }
+.summary-badge {
+  display: inline-block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; padding: 4px 12px; border-radius: 999px;
+  background: rgba(234, 179, 8, 0.2); color: var(--gold-light); margin-bottom: 8px;
+}
+.summary-message { color: var(--text-muted); margin: 8px 0 16px; font-size: 0.92rem; }
+.summary-scores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+.summary-score-box {
+  background: rgba(0, 0, 0, 0.32); border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.summary-score-box strong { font-size: 1.65rem; color: var(--gold-light); }
+.summary-hands { margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+.summary-hand-row { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 0.8rem; color: var(--text-muted); }
+.summary-hand-cards { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.summary-hand-cards .card { width: 52px; height: 74px; padding: 3px 4px; }
+.summary-hand-cards .card-rank { font-size: 0.82rem; }
+.summary-hand-cards .card-suit-sm { font-size: 0.68rem; }
+.summary-hand-cards .card-center-suit { font-size: 1.35rem; }
+.summary-hand-cards .card-pts-tag { display: none; }
+.summary-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.rematch-status { margin-top: 10px; font-size: 0.85rem; color: #fde68a; }
+
+.rules-body { font-size: 0.9rem; line-height: 1.5; color: #dceee5; }
+.rules-body h3 { margin: 12px 0 6px; color: #fde68a; font-size: 0.98rem; }
+.rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.rules-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.86rem; }
+.rules-table th, .rules-table td { padding: 5px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); text-align: left; }
+.rules-table th { color: var(--text-muted); }
+
+/* Toast */
+.toast-container { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
+.toast {
+  background: rgba(15, 29, 24, 0.96); border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #fff; padding: 10px 15px; border-radius: 10px; font-size: 0.88rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.toast.toast-error { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+
+@media (max-width: 980px) {
+  .lobby-grid { grid-template-columns: 1fr; }
+  .table-layout { flex-direction: column; }
+  .chat-panel { width: 100%; max-height: 220px; }
+  .middle-row { flex-direction: column; }
+  .side-hand { flex-direction: row; }
+  .side-hand .card-back, .side-hand .card { width: 34px; height: 48px; }
+}
+@media (max-width: 560px) {
+  .primary-actions, .settings-row { grid-template-columns: 1fr; }
+  .card, .card-back { width: 66px; height: 96px; }
+  .card-center-suit { font-size: 1.65rem; }
+  .card-rank { font-size: 0.92rem; }
+}
+
+</style>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- LOBBY SCREEN -->
+    <section id="lobby-screen" class="screen active">
+      <div class="lobby-container">
+        <header class="lobby-header">
+          <div class="brand">
+            <div class="brand-suits" aria-hidden="true">
+              <span class="suit-black">♠</span>
+              <span class="suit-red">♥</span>
+              <span class="suit-red">♦</span>
+              <span class="suit-black">♣</span>
+            </div>
+            <div>
+              <h1>БУРА ОНЛАЙН</h1>
+              <p class="subtitle">Дуэль 1×1 • Командная битва 2×2 • 3 / 4 / 5 карт</p>
+            </div>
+          </div>
+          <div class="header-meta">
+            <span id="connection-badge" class="badge badge-connecting">Загрузка…</span>
+            <div id="user-pill" class="user-pill hidden">
+              <span id="user-pill-name">Игрок</span>
+              <span id="user-pill-stats" class="user-pill-stats">🏆0 • ⭐0</span>
+              <button id="btn-logout" class="btn btn-ghost btn-xs" type="button">Выйти</button>
+            </div>
+            <button id="btn-open-auth" class="btn btn-gold btn-sm" type="button">👤 Войти / Регистрация</button>
+            <button id="btn-rules-lobby" class="btn btn-ghost btn-sm" type="button">Правила</button>
+          </div>
+        </header>
+
+        <div class="lobby-grid">
+          <!-- Left: Game Creation & Joining -->
+          <div class="panel">
+            <h2>🃏 Создать или войти в игру</h2>
+
+            <div class="form-group">
+              <label for="player-name">Имя за столом</label>
+              <input id="player-name" type="text" maxlength="20" placeholder="Введите имя…" />
+            </div>
+
+            <div class="settings-row">
+              <div class="form-group">
+                <label for="game-mode">Режим игры</label>
+                <select id="game-mode">
+                  <option value="1v1" selected>1 на 1 (Дуэль)</option>
+                  <option value="2v2">2 на 2 (Командная битва)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="hand-size">Карт на руках</label>
+                <select id="hand-size">
+                  <option value="3">3 карты (классика)</option>
+                  <option value="4" selected>4 карты</option>
+                  <option value="5">5 карт</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="form-group">
+                <label for="target-wins">Матч до побед</label>
+                <select id="target-wins">
+                  <option value="1">1 партия (быстрая)</option>
+                  <option value="3" selected>До 3 побед</option>
+                  <option value="5">До 5 побед</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="show-score">Подсчёт очков</label>
+                <select id="show-score">
+                  <option value="true" selected>Показывать свои очки</option>
+                  <option value="false">По памяти (хардкор)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="primary-actions">
+              <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+                🔗 Создать комнату
+              </button>
+              <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
+                🤖 Играть с Ботом
+              </button>
+            </div>
+
+            <div class="divider"><span>есть код от друга?</span></div>
+
+            <div class="join-code-row">
+              <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
+              <button id="btn-join-code" class="btn btn-success" type="button">Войти</button>
+            </div>
+          </div>
+
+          <!-- Right: Leaderboard -->
+          <div class="panel">
+            <div class="panel-header-row">
+              <h2>🏆 Топ игроков</h2>
+              <span id="db-mode-badge" class="badge">Локально</span>
+            </div>
+
+            <div class="leaderboard-tabs">
+              <button id="tab-top-wins" class="tab-btn active" type="button">По победам</button>
+              <button id="tab-top-points" class="tab-btn" type="button">По очкам</button>
+            </div>
+
+            <div id="leaderboard-list" class="leaderboard-list">
+              <div class="empty-state">Зарегистрируйтесь и сыграйте матч, чтобы попасть в топ!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="game-screen" class="screen">
+      <header class="game-topbar">
+        <div class="topbar-left">
+          <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← В лобби</button>
+          <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку или код">
+            Стол: <strong id="room-code-display">-----</strong> 📋
+          </button>
+          <span id="mode-pill" class="badge">1×1 • 4 карты</span>
+        </div>
+
+        <div class="topbar-center">
+          <div class="match-score-pill">
+            <span id="score-team0-name" class="team-a-text">Команда А</span>
+            <strong id="score-team0-wins">0</strong>
+            <span class="score-sep">:</span>
+            <strong id="score-team1-wins">0</strong>
+            <span id="score-team1-name" class="team-b-text">Команда Б</span>
+            <span id="score-target" class="score-target">(до 3)</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-sound" class="btn btn-ghost btn-sm" type="button" title="Звук">🔊</button>
+          <button id="btn-rules-game" class="btn btn-ghost btn-sm" type="button">Правила</button>
+        </div>
+      </header>
+
+      <main class="table-layout">
+        <div id="felt-table" class="felt-table">
+          <!-- Waiting overlay -->
+          <div id="waiting-overlay" class="waiting-overlay hidden">
+            <div class="waiting-card">
+              <div class="spinner"></div>
+              <h3 id="waiting-title">Ожидание игроков…</h3>
+              <p id="waiting-subtitle">Отправьте код или ссылку друзьям:</p>
+              <div class="waiting-code-box">
+                <span id="waiting-code-text">-----</span>
+                <button id="btn-waiting-copy" class="btn btn-gold btn-sm" type="button">Скопировать</button>
+              </div>
+              <div id="waiting-players-list" class="waiting-players-list"></div>
+              <button id="btn-start-with-bots" class="btn btn-success btn-sm hidden" type="button" style="margin-top: 14px; width: 100%;">
+                ▶ Начать сейчас (пустые места займут Боты)
+              </button>
+            </div>
+          </div>
+
+          <!-- Top Seat (Opponent in 1v1, Partner in 2v2) -->
+          <div class="player-zone top-zone">
+            <div class="player-info" id="seat-top-info">
+              <div class="avatar" id="seat-top-avatar">👤</div>
+              <div>
+                <div class="player-name-row">
+                  <span id="seat-top-name">Соперник</span>
+                  <span id="seat-top-team" class="team-badge"></span>
+                  <span id="seat-top-turn" class="turn-tag hidden">Ходит</span>
+                </div>
+                <div class="player-stats" id="seat-top-stats"></div>
+              </div>
+            </div>
+            <div id="seat-top-hand" class="hand opponent-hand"></div>
+          </div>
+
+          <!-- Middle Row: Left Seat (2v2) + Center Felt + Right Seat (2v2) -->
+          <div class="middle-row">
+            <div id="seat-left-zone" class="side-zone hidden">
+              <div class="player-info side-info">
+                <div class="avatar" id="seat-left-avatar">👤</div>
+                <div>
+                  <div class="player-name-row">
+                    <span id="seat-left-name">Слева</span>
+                    <span id="seat-left-turn" class="turn-tag hidden">Ходит</span>
+                  </div>
+                  <div class="player-stats"><span class="team-badge team-b">Команда Б</span></div>
+                </div>
+              </div>
+              <div id="seat-left-hand" class="hand side-hand"></div>
+            </div>
+
+            <!-- Center Play Zone -->
+            <div class="center-zone">
+              <div class="deck-area">
+                <div class="deck-stack" id="deck-stack">
+                  <div id="trump-card-slot" class="trump-card-slot"></div>
+                  <div id="deck-back" class="card-back deck-back">
+                    <span id="deck-count" class="deck-count">28</span>
+                  </div>
+                </div>
+                <div class="trump-label">
+                  Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
+                </div>
+              </div>
+
+              <div class="trick-area">
+                <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
+                <div id="table-cards" class="table-cards"></div>
+                <div id="trick-outcome" class="trick-outcome hidden"></div>
+              </div>
+            </div>
+
+            <div id="seat-right-zone" class="side-zone hidden">
+              <div class="player-info side-info">
+                <div class="avatar" id="seat-right-avatar">👤</div>
+                <div>
+                  <div class="player-name-row">
+                    <span id="seat-right-name">Справа</span>
+                    <span id="seat-right-turn" class="turn-tag hidden">Ходит</span>
+                  </div>
+                  <div class="player-stats"><span class="team-badge team-b">Команда Б</span></div>
+                </div>
+              </div>
+              <div id="seat-right-hand" class="hand side-hand"></div>
+            </div>
+          </div>
+
+          <!-- Bottom Seat (Me) -->
+          <div class="player-zone my-zone">
+            <div class="action-bar" id="action-bar">
+              <button id="btn-attack" class="btn btn-primary hidden" type="button" disabled>Пойти</button>
+              <button id="btn-beat" class="btn btn-success hidden" type="button" disabled>✓ Побить</button>
+              <button id="btn-discard" class="btn btn-danger hidden" type="button" disabled>🙈 Скинуть втёмную</button>
+              <button id="btn-declare-31" class="btn btn-gold hidden" type="button">Заявить 31</button>
+              <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
+            </div>
+
+            <div id="my-hand" class="hand my-hand"></div>
+
+            <div class="player-info my-info">
+              <div class="avatar avatar-me">🃏</div>
+              <div>
+                <div class="player-name-row">
+                  <span id="my-name">Вы</span>
+                  <span id="my-team-badge" class="team-badge team-a hidden">Команда А</span>
+                  <span id="my-turn-tag" class="turn-tag hidden">Ваш ход</span>
+                </div>
+                <div class="player-stats">
+                  Взятки команды: <strong id="my-tricks-count">0</strong> карт
+                  • Очки: <strong id="my-score">0</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side Chat Panel -->
+        <aside id="chat-panel" class="chat-panel hidden">
+          <div class="chat-header">Чат стола</div>
+          <div id="chat-messages" class="chat-messages"></div>
+          <div class="quick-emotes">
+            <button class="emote-btn" data-emote="👍" type="button">👍</button>
+            <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
+            <button class="emote-btn" data-emote="😅" type="button">😅</button>
+            <button class="emote-btn" data-emote="🤝" type="button">🤝</button>
+            <button class="emote-btn" data-emote="Давай очки!" type="button">Давай очки!</button>
+          </div>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" maxlength="120" placeholder="Сообщение…" autocomplete="off" />
+            <button class="btn btn-primary btn-sm" type="submit">→</button>
+          </form>
+        </aside>
+      </main>
+
+      <!-- Round / Match Summary Modal -->
+      <div id="summary-modal" class="modal-backdrop hidden">
+        <div class="modal-card summary-card">
+          <div id="summary-badge" class="summary-badge">Партия завершена</div>
+          <h2 id="summary-title">Победа!</h2>
+          <p id="summary-message" class="summary-message"></p>
+
+          <div class="summary-scores">
+            <div class="summary-score-box">
+              <span id="sum-t0-name">Команда А</span>
+              <strong id="sum-t0-pts">0</strong>
+              <small>очков</small>
+            </div>
+            <div class="summary-score-box">
+              <span id="sum-t1-name">Команда Б</span>
+              <strong id="sum-t1-pts">0</strong>
+              <small>очков</small>
+            </div>
+          </div>
+
+          <div id="summary-hands" class="summary-hands"></div>
+
+          <div class="summary-actions">
+            <button id="btn-next-round" class="btn btn-gold btn-lg" type="button">Следующая партия</button>
+            <button id="btn-rematch" class="btn btn-gold btn-lg hidden" type="button">Реванш</button>
+            <button id="btn-summary-lobby" class="btn btn-ghost" type="button">В лобби</button>
+          </div>
+          <p id="rematch-status" class="rematch-status hidden"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- AUTH MODAL -->
+    <div id="auth-modal" class="modal-backdrop hidden">
+      <div class="modal-card auth-card">
+        <div class="modal-header">
+          <h2 id="auth-modal-title">Вход в аккаунт</h2>
+          <button id="btn-close-auth" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+
+        <div class="leaderboard-tabs" style="margin-bottom: 16px;">
+          <button id="tab-auth-login" class="tab-btn active" type="button">Вход</button>
+          <button id="tab-auth-register" class="tab-btn" type="button">Регистрация</button>
+        </div>
+
+        <form id="auth-form">
+          <div id="auth-username-group" class="form-group hidden">
+            <label for="auth-username">Никнейм</label>
+            <input id="auth-username" type="text" maxlength="20" placeholder="Например: Mad1yar" />
+          </div>
+          <div class="form-group">
+            <label for="auth-email" id="auth-email-label">Email</label>
+            <input id="auth-email" type="text" placeholder="you@example.com" required />
+          </div>
+          <div class="form-group">
+            <label for="auth-password">Пароль</label>
+            <input id="auth-password" type="password" minlength="6" placeholder="Минимум 6 символов" required />
+          </div>
+          <button id="btn-auth-submit" class="btn btn-gold btn-lg" type="submit" style="width: 100%;">
+            Войти
+          </button>
+        </form>
+        <p id="auth-hint" class="auth-hint"></p>
+      </div>
+    </div>
+
+    <!-- RULES MODAL -->
+    <div id="rules-modal" class="modal-backdrop hidden">
+      <div class="modal-card rules-card">
+        <div class="modal-header">
+          <h2>Правила игры «Бура» (1×1 и 2×2)</h2>
+          <button id="btn-close-rules" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div class="rules-body">
+          <p><strong>Цель:</strong> первым набрать <strong>31 очко или больше</strong> во взятках (лично в 1×1 или на команду в 2×2), либо объявить <strong>БУРУ</strong>.</p>
+
+          <h3>Карты и очки (колода 36 карт)</h3>
+          <table class="rules-table">
+            <thead>
+              <tr><th>Карта</th><th>Очки</th><th>Старшинство</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Туз (Т)</strong></td><td>11</td><td>Самая старшая</td></tr>
+              <tr><td><strong>Десятка (10)</strong></td><td>10</td><td>Старше Короля!</td></tr>
+              <tr><td><strong>Король (К)</strong></td><td>4</td><td>Старше Дамы</td></tr>
+              <tr><td><strong>Дама (Д)</strong></td><td>3</td><td>Старше Валета</td></tr>
+              <tr><td><strong>Валет (В)</strong></td><td>2</td><td>Старше 9</td></tr>
+              <tr><td><strong>9, 8, 7, 6</strong></td><td>0</td><td>По номиналу</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Свобода выбора и командная игра 2×2</h3>
+          <ul>
+            <li>При создании игры можно выбрать <strong>3, 4 или 5 карт</strong> на руках.</li>
+            <li>Ходящий выкладывает <strong>от 1 до всех карт одной масти</strong>.</li>
+            <li>Каждый следующий игрок выбирает столько же карт и сам решает:
+              <ul>
+                <li><strong>✓ Побить</strong> — перекрыть карты старшими (порядок выбора сохраняется!).</li>
+                <li><strong>🙈 Скинуть втёмную</strong> — даже если можешь побить, можно сбросить карты рубашкой вверх (никто не увидит, что ты скинул!). В 2×2 так удобно <strong>подбрасывать очки напарнику</strong>!</li>
+              </ul>
+            </li>
+            <li><strong>🔥 БУРА:</strong> 3 козыря (в 3-карт.) или 4+ козыря (в 4/5-карт.) — мгновенная победа в партии!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script>
+// Вставьте сюда данные вашего проекта из Supabase (Settings -> API)
+// Пока поля пустые, регистрация, вход и топ игроков работают локально в браузере.
+window.BURA_SUPABASE_CONFIG = {
+  url: '', // Например: 'https://xxxxxxxxxxxx.supabase.co'
+  anonKey: '', // Ваш публичный anon key (eyJhbGciOi...)
+};
+
+</script>
+  <script>
+// Unified Auth & Leaderboard service: Supabase (cloud) with automatic localStorage fallback
+(function (global) {
+  const LOCAL_USERS_KEY = 'bura_local_users_v1';
+  const LOCAL_SESSION_KEY = 'bura_local_session_v1';
+
+  const cfg = global.BURA_SUPABASE_CONFIG || {};
+  const hasSupabaseCfg = Boolean(cfg.url && cfg.anonKey && global.supabase?.createClient);
+  const sb = hasSupabaseCfg ? global.supabase.createClient(cfg.url, cfg.anonKey) : null;
+
+  function loadLocalUsers() {
+    try {
+      return JSON.parse(localStorage.getItem(LOCAL_USERS_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalUsers(users) {
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+  }
+
+  async function simpleHash(str) {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+
+  const BuraAuth = {
+    isCloud: Boolean(sb),
+
+    async getCurrentUser() {
+      if (sb) {
+        const { data: sessionData } = await sb.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) return null;
+        const { data: profile } = await sb
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .maybeSingle();
+        return profile
+          ? { ...profile, email: user.email }
+          : {
+              id: user.id,
+              username: user.user_metadata?.username || user.email?.split('@')[0] || 'Игрок',
+              email: user.email,
+              wins: 0,
+              games_played: 0,
+              total_points: 0,
+              bura_count: 0,
+            };
+      }
+
+      const id = localStorage.getItem(LOCAL_SESSION_KEY);
+      if (!id) return null;
+      const users = loadLocalUsers();
+      const found = users.find((u) => u.id === id);
+      if (!found) return null;
+      const { passwordHash, ...safe } = found;
+      return safe;
+    },
+
+    async register({ username, email, password }) {
+      const cleanName = String(username || '').trim().slice(0, 20);
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (cleanName.length < 2) throw new Error('Никнейм должен быть от 2 символов');
+      if (!cleanEmail.includes('@')) throw new Error('Введите корректный email');
+      if (!password || password.length < 6) throw new Error('Пароль должен быть от 6 символов');
+
+      if (sb) {
+        const { data, error } = await sb.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: { username: cleanName } },
+        });
+        if (error) throw new Error(error.message);
+        const user = data.user;
+        if (user) {
+          await sb.from('profiles').upsert({
+            id: user.id,
+            username: cleanName,
+            wins: 0,
+            games_played: 0,
+            total_points: 0,
+            bura_count: 0,
+          });
+        }
+        return this.getCurrentUser();
+      }
+
+      const users = loadLocalUsers();
+      if (users.some((u) => u.email === cleanEmail)) {
+        throw new Error('Пользователь с таким email уже существует');
+      }
+      if (users.some((u) => u.username.toLowerCase() === cleanName.toLowerCase())) {
+        throw new Error('Этот никнейм уже занят');
+      }
+      const newUser = {
+        id: 'local_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        username: cleanName,
+        email: cleanEmail,
+        passwordHash: await simpleHash(password),
+        wins: 0,
+        games_played: 0,
+        total_points: 0,
+        bura_count: 0,
+      };
+      users.push(newUser);
+      saveLocalUsers(users);
+      localStorage.setItem(LOCAL_SESSION_KEY, newUser.id);
+      const { passwordHash, ...safe } = newUser;
+      return safe;
+    },
+
+    async login({ emailOrUsername, password }) {
+      const loginId = String(emailOrUsername || '').trim().toLowerCase();
+      if (!loginId || !password) throw new Error('Введите email/ник и пароль');
+
+      if (sb) {
+        const { error } = await sb.auth.signInWithPassword({
+          email: loginId,
+          password,
+        });
+        if (error) throw new Error(error.message);
+        return this.getCurrentUser();
+      }
+
+      const users = loadLocalUsers();
+      const hash = await simpleHash(password);
+      const found = users.find(
+        (u) =>
+          (u.email === loginId || u.username.toLowerCase() === loginId) &&
+          u.passwordHash === hash
+      );
+      if (!found) throw new Error('Неверный логин или пароль');
+      localStorage.setItem(LOCAL_SESSION_KEY, found.id);
+      const { passwordHash, ...safe } = found;
+      return safe;
+    },
+
+    async logout() {
+      if (sb) {
+        await sb.auth.signOut();
+      } else {
+        localStorage.removeItem(LOCAL_SESSION_KEY);
+      }
+    },
+
+    async recordMatchResult({ won, pointsEarned = 0, buraCount = 0 }) {
+      const current = await this.getCurrentUser();
+      if (!current) return null;
+
+      const updatedStats = {
+        wins: (current.wins || 0) + (won ? 1 : 0),
+        games_played: (current.games_played || 0) + 1,
+        total_points: (current.total_points || 0) + Math.max(0, Number(pointsEarned) || 0),
+        bura_count: (current.bura_count || 0) + Math.max(0, Number(buraCount) || 0),
+      };
+
+      if (sb) {
+        const { error } = await sb
+          .from('profiles')
+          .upsert({
+            id: current.id,
+            username: current.username,
+            ...updatedStats,
+            updated_at: new Date().toISOString(),
+          });
+        if (error) console.error('Supabase stats update failed:', error);
+        return { ...current, ...updatedStats };
+      }
+
+      const users = loadLocalUsers();
+      const idx = users.findIndex((u) => u.id === current.id);
+      if (idx !== -1) {
+        users[idx] = { ...users[idx], ...updatedStats };
+        saveLocalUsers(users);
+        const { passwordHash, ...safe } = users[idx];
+        return safe;
+      }
+      return null;
+    },
+
+    async getLeaderboard(sortBy = 'wins', limit = 25) {
+      const orderCol = sortBy === 'total_points' ? 'total_points' : 'wins';
+      const secondaryCol = orderCol === 'wins' ? 'total_points' : 'wins';
+
+      if (sb) {
+        const { data, error } = await sb
+          .from('profiles')
+          .select('username, wins, games_played, total_points, bura_count')
+          .order(orderCol, { ascending: false })
+          .order(secondaryCol, { ascending: false })
+          .limit(limit);
+        if (error) throw new Error(error.message);
+        return data || [];
+      }
+
+      const users = loadLocalUsers().map(({ passwordHash, email, ...u }) => u);
+      users.sort((a, b) => (b[orderCol] - a[orderCol]) || (b[secondaryCol] - a[secondaryCol]));
+      return users.slice(0, limit);
+    },
+  };
+
+  global.BuraAuth = BuraAuth;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+// Browser-ready Bura (31) game engine + AI bot
+// Supports: 1v1 and 2v2 team battles, 3 / 4 / 5 cards per hand, free beat/discard, hidden discards
+(function (global) {
+  const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+  const RANKS = ['6', '7', '8', '9', 'J', 'Q', 'K', '10', 'A'];
+
+  const RANK_STRENGTH = {
+    '6': 0, '7': 1, '8': 2, '9': 3, J: 4, Q: 5, K: 6, '10': 7, A: 8,
+  };
+
+  const RANK_POINTS = {
+    '6': 0, '7': 0, '8': 0, '9': 0, J: 2, Q: 3, K: 4, '10': 10, A: 11,
+  };
+
+  function randomInt(max) {
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      return arr[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
+
+  function createDeck() {
+    const deck = [];
+    for (const suit of SUITS) {
+      for (const rank of RANKS) {
+        deck.push({
+          id: `${rank}_${suit}`,
+          rank,
+          suit,
+          points: RANK_POINTS[rank],
+          strength: RANK_STRENGTH[rank],
+        });
+      }
+    }
+    return deck;
+  }
+
+  function shuffle(cards) {
+    const arr = [...cards];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function cardPoints(card) {
+    return RANK_POINTS[card.rank] ?? 0;
+  }
+
+  function cardsPoints(cards) {
+    let total = 0;
+    for (const c of cards) total += cardPoints(c);
+    return total;
+  }
+
+  function canBeatSingle(defCard, atkCard, trumpSuit) {
+    if (defCard.suit === atkCard.suit) {
+      return RANK_STRENGTH[defCard.rank] > RANK_STRENGTH[atkCard.rank];
+    }
+    return defCard.suit === trumpSuit && atkCard.suit !== trumpSuit;
+  }
+
+  function getPermutations(arr) {
+    if (arr.length <= 1) return [arr];
+    const result = [];
+    for (let i = 0; i < arr.length; i++) {
+      const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
+      for (const perm of getPermutations(rest)) {
+        result.push([arr[i], ...perm]);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Checks if defCards can beat targetCards 1-to-1.
+   * Respects the player's chosen order FIRST if it already beats every card!
+   * Otherwise finds any valid winning permutation.
+   */
+  function findWinningPairing(defCards, targetCards, trumpSuit) {
+    if (!Array.isArray(defCards) || !Array.isArray(targetCards)) return null;
+    if (defCards.length === 0 || defCards.length !== targetCards.length) return null;
+
+    // 1. Respect player's exact selection order if valid
+    let directValid = true;
+    for (let i = 0; i < targetCards.length; i++) {
+      if (!canBeatSingle(defCards[i], targetCards[i], trumpSuit)) {
+        directValid = false;
+        break;
+      }
+    }
+    if (directValid) {
+      return targetCards.map((atk, i) => ({ atk, def: defCards[i] }));
+    }
+
+    // 2. Otherwise search permutations (max 5! = 120)
+    for (const perm of getPermutations(defCards)) {
+      let allBeat = true;
+      for (let i = 0; i < targetCards.length; i++) {
+        if (!canBeatSingle(perm[i], targetCards[i], trumpSuit)) {
+          allBeat = false;
+          break;
+        }
+      }
+      if (allBeat) {
+        return targetCards.map((atk, i) => ({ atk, def: perm[i] }));
+      }
+    }
+    return null;
+  }
+
+  function isValidAttack(cards, maxCards = 3) {
+    if (!Array.isArray(cards) || cards.length < 1 || cards.length > maxCards) return false;
+    const firstSuit = cards[0].suit;
+    return cards.every((c) => c.suit === firstSuit);
+  }
+
+  function hasBura(hand, trumpSuit, handSize = 3) {
+    if (!Array.isArray(hand) || hand.length < handSize) return false;
+    const trumpCount = hand.filter((c) => c.suit === trumpSuit).length;
+    // In 3-card: 3 trumps; in 4-card: 4 trumps; in 5-card: 4+ trumps (or all 5)
+    const needed = handSize >= 5 ? 4 : handSize;
+    return trumpCount >= needed;
+  }
+
+  class BuraGame {
+    constructor(options = {}) {
+      const mode = options.mode === '2v2' ? '2v2' : '1v1';
+      const handSize = [3, 4, 5].includes(Number(options.handSize)) ? Number(options.handSize) : 3;
+      this.options = {
+        mode,
+        handSize,
+        targetWins: Number(options.targetWins) || 3,
+        showScore: options.showScore !== false,
+      };
+      this.playerCount = mode === '2v2' ? 4 : 2;
+      this.players = [];
+      for (let i = 0; i < this.playerCount; i++) {
+        this.players.push({
+          seatIdx: i,
+          teamIdx: i % 2, // 1v1: 0 vs 1; 2v2: Team 0 (seats 0, 2) vs Team 1 (seats 1, 3)
+          id: null,
+          name: `Игрок ${i + 1}`,
+          isBot: false,
+          hand: [],
+        });
+      }
+      this.teams = [
+        { teamIdx: 0, name: mode === '2v2' ? 'Команда А' : 'Игрок 1', tricks: [], wins: 0, totalMatchPoints: 0 },
+        { teamIdx: 1, name: mode === '2v2' ? 'Команда Б' : 'Игрок 2', tricks: [], wins: 0, totalMatchPoints: 0 },
+      ];
+
+      this.phase = 'waiting'; // waiting | attack | defend | trick_result | round_over | match_over
+      this.deck = [];
+      this.trumpCard = null;
+      this.trumpSuit = null;
+      this.leaderIdx = 0;
+      this.turnSeatIdx = 0;
+      this.roundNumber = 0;
+      this.dealSeq = 0;
+      this.table = this.createEmptyTable();
+      this.lastRoundSummary = null;
+      this.matchWinnerTeamIdx = null;
+    }
+
+    createEmptyTable() {
+      return {
+        attackCount: 0,
+        plays: [], // { seatIdx, mode: 'attack'|'beat'|'discard', cards, pairing, count }
+        currentWinningSeat: null,
+        currentWinningCards: [],
+        trickWinnerSeat: null,
+        trickWinnerTeam: null,
+        trickPoints: 0,
+        lastPlaySeq: 0,
+      };
+    }
+
+    setPlayer(seatIdx, { id, name, isBot = false }) {
+      if (seatIdx < 0 || seatIdx >= this.playerCount) return;
+      this.players[seatIdx] = {
+        seatIdx,
+        teamIdx: seatIdx % 2,
+        id,
+        name: name || `Игрок ${seatIdx + 1}`,
+        isBot: Boolean(isBot),
+        hand: [],
+      };
+      if (this.options.mode === '1v1') {
+        this.teams[seatIdx].name = this.players[seatIdx].name;
+      }
+    }
+
+    startMatch() {
+      this.teams[0].wins = 0;
+      this.teams[1].wins = 0;
+      this.teams[0].totalMatchPoints = 0;
+      this.teams[1].totalMatchPoints = 0;
+      this.roundNumber = 0;
+      this.matchWinnerTeamIdx = null;
+      this.lastRoundSummary = null;
+      this.startRound(randomInt(this.playerCount));
+    }
+
+    startRound(firstLeaderIdx) {
+      this.roundNumber += 1;
+      this.dealSeq += 1;
+      this.deck = shuffle(createDeck());
+      for (const p of this.players) p.hand = [];
+      this.teams[0].tricks = [];
+      this.teams[1].tricks = [];
+      this.table = this.createEmptyTable();
+      this.lastRoundSummary = null;
+
+      // Deal handSize cards to each player
+      for (let c = 0; c < this.options.handSize; c++) {
+        for (let i = 0; i < this.playerCount; i++) {
+          if (this.deck.length > 0) {
+            this.players[i].hand.push(this.deck.pop());
+          }
+        }
+      }
+
+      this.trumpCard = this.deck[0] || this.players[0].hand[0];
+      this.trumpSuit = this.trumpCard.suit;
+      this.leaderIdx = typeof firstLeaderIdx === 'number' ? firstLeaderIdx % this.playerCount : randomInt(this.playerCount);
+      this.turnSeatIdx = this.leaderIdx;
+      this.phase = 'attack';
+    }
+
+    extractCardsFromHand(seatIdx, cardIds) {
+      if (!Array.isArray(cardIds) || cardIds.length === 0) throw new Error('Выберите карты для хода');
+      const uniqueIds = new Set(cardIds);
+      if (uniqueIds.size !== cardIds.length) throw new Error('Дублирующиеся карты');
+      const hand = this.players[seatIdx].hand;
+      return cardIds.map((id) => {
+        const card = hand.find((c) => c.id === id);
+        if (!card) throw new Error('Карта не найдена в руке');
+        return card;
+      });
+    }
+
+    removeCardsFromHand(seatIdx, cardIds) {
+      const idSet = new Set(cardIds);
+      this.players[seatIdx].hand = this.players[seatIdx].hand.filter((c) => !idSet.has(c.id));
+    }
+
+    attack(seatIdx, cardIds) {
+      if (this.phase !== 'attack') throw new Error('Сейчас нельзя ходить');
+      if (seatIdx !== this.turnSeatIdx) throw new Error('Сейчас не ваш ход');
+
+      const selected = this.extractCardsFromHand(seatIdx, cardIds);
+      if (!isValidAttack(selected, this.options.handSize)) {
+        throw new Error(`Можно ходить от 1 до ${this.options.handSize} карт одной масти`);
+      }
+
+      // Ensure all players have at least selected.length cards (late game safety)
+      const minHand = Math.min(...this.players.map((p) => p.hand.length));
+      if (selected.length > minHand) {
+        throw new Error(`Сейчас можно положить не больше ${minHand} карт(ы)`);
+      }
+
+      this.removeCardsFromHand(seatIdx, cardIds);
+      this.table = this.createEmptyTable();
+      this.table.attackCount = selected.length;
+      this.table.currentWinningSeat = seatIdx;
+      this.table.currentWinningCards = selected;
+      this.table.lastPlaySeq = 1;
+      this.table.plays.push({
+        seatIdx,
+        mode: 'attack',
+        cards: selected,
+        pairing: null,
+        count: selected.length,
+      });
+
+      this.turnSeatIdx = (seatIdx + 1) % this.playerCount;
+      this.phase = 'defend';
+      return this.table;
+    }
+
+    defend(seatIdx, cardIds, mode = 'beat') {
+      if (this.phase !== 'defend') throw new Error('Сейчас нельзя отвечать');
+      if (seatIdx !== this.turnSeatIdx) throw new Error('Сейчас не ваша очередь');
+
+      const selected = this.extractCardsFromHand(seatIdx, cardIds);
+      if (selected.length !== this.table.attackCount) {
+        throw new Error(`Нужно выбрать ровно ${this.table.attackCount} карт(ы)`);
+      }
+
+      let pairing = null;
+      if (mode === 'beat') {
+        pairing = findWinningPairing(selected, this.table.currentWinningCards, this.trumpSuit);
+        if (!pairing) {
+          throw new Error('Выбранные карты не перебивают текущую взятку');
+        }
+        this.table.currentWinningSeat = seatIdx;
+        this.table.currentWinningCards = selected;
+      } else if (mode !== 'discard') {
+        throw new Error('Некорректный режим ответа');
+      }
+
+      this.removeCardsFromHand(seatIdx, cardIds);
+      this.table.lastPlaySeq += 1;
+      this.table.plays.push({
+        seatIdx,
+        mode,
+        cards: selected,
+        pairing,
+        count: selected.length,
+      });
+
+      // Check if all players have played in this trick
+      if (this.table.plays.length >= this.playerCount) {
+        const winnerSeat = this.table.currentWinningSeat;
+        const winnerTeam = this.players[winnerSeat].teamIdx;
+        const allCards = this.table.plays.flatMap((p) => p.cards);
+        const pts = cardsPoints(allCards);
+
+        this.teams[winnerTeam].tricks.push(...allCards);
+        this.table.trickWinnerSeat = winnerSeat;
+        this.table.trickWinnerTeam = winnerTeam;
+        this.table.trickPoints = pts;
+        this.phase = 'trick_result';
+      } else {
+        this.turnSeatIdx = (seatIdx + 1) % this.playerCount;
+      }
+
+      return this.table;
+    }
+
+    advanceAfterTrick() {
+      if (this.phase !== 'trick_result') return;
+
+      const winnerSeat = this.table.trickWinnerSeat;
+      this.dealSeq += 1;
+
+      // Deal evenly so every player keeps the exact same hand size
+      const neededPerPlayer = this.options.handSize - this.players[winnerSeat].hand.length;
+      const maxEvenDraws = Math.floor(this.deck.length / this.playerCount);
+      const drawCount = Math.min(neededPerPlayer, maxEvenDraws);
+
+      for (let d = 0; d < drawCount; d++) {
+        for (let offset = 0; offset < this.playerCount; offset++) {
+          const seat = (winnerSeat + offset) % this.playerCount;
+          if (this.deck.length > 0) {
+            this.players[seat].hand.push(this.deck.pop());
+          }
+        }
+      }
+
+      this.leaderIdx = winnerSeat;
+      this.turnSeatIdx = winnerSeat;
+      this.table = this.createEmptyTable();
+
+      if (this.players.every((p) => p.hand.length === 0)) {
+        const t0 = cardsPoints(this.teams[0].tricks);
+        const t1 = cardsPoints(this.teams[1].tricks);
+        if (t0 > t1) {
+          this.finishRound(0, 'deck_end', `${this.teams[0].name} набрали больше очков (${t0} против ${t1})`);
+        } else if (t1 > t0) {
+          this.finishRound(1, 'deck_end', `${this.teams[1].name} набрали больше очков (${t1} против ${t0})`);
+        } else {
+          this.finishRound(null, 'draw', `Ничья по очкам (${t0} : ${t1})`);
+        }
+        return;
+      }
+
+      this.phase = 'attack';
+    }
+
+    declareBura(seatIdx) {
+      if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
+        throw new Error('Объявить Буру можно только на своём ходе');
+      }
+      if (!hasBura(this.players[seatIdx].hand, this.trumpSuit, this.options.handSize)) {
+        throw new Error('Недостаточно козырей для Буры');
+      }
+      const teamIdx = this.players[seatIdx].teamIdx;
+      this.finishRound(
+        teamIdx,
+        'bura',
+        `${this.players[seatIdx].name} объявил БУРУ!`
+      );
+    }
+
+    declareThirtyOne(seatIdx) {
+      if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
+        throw new Error('Заявить 31 можно только на своём ходе');
+      }
+      const teamIdx = this.players[seatIdx].teamIdx;
+      const score = cardsPoints(this.teams[teamIdx].tricks);
+      if (score >= 31) {
+        this.finishRound(
+          teamIdx,
+          'thirty_one_win',
+          `${this.players[seatIdx].name} заявил «31» — у команды ${score} очков!`
+        );
+      } else {
+        const oppTeam = 1 - teamIdx;
+        this.finishRound(
+          oppTeam,
+          'thirty_one_fail',
+          `${this.players[seatIdx].name} заявил «31», но было только ${score} очков — победа уходит ${this.teams[oppTeam].name}!`
+        );
+      }
+    }
+
+    finishRound(winnerTeamIdx, reason, message) {
+      const scores = [
+        cardsPoints(this.teams[0].tricks),
+        cardsPoints(this.teams[1].tricks),
+      ];
+      this.teams[0].totalMatchPoints += scores[0];
+      this.teams[1].totalMatchPoints += scores[1];
+
+      if (winnerTeamIdx !== null) {
+        this.teams[winnerTeamIdx].wins += 1;
+      }
+
+      this.lastRoundSummary = {
+        roundNumber: this.roundNumber,
+        winnerTeamIdx,
+        reason,
+        message,
+        scores,
+        hands: this.players.map((p) => ({ seatIdx: p.seatIdx, name: p.name, teamIdx: p.teamIdx, cards: [...p.hand] })),
+        wins: [this.teams[0].wins, this.teams[1].wins],
+      };
+
+      if (winnerTeamIdx !== null && this.teams[winnerTeamIdx].wins >= this.options.targetWins) {
+        this.matchWinnerTeamIdx = winnerTeamIdx;
+        this.phase = 'match_over';
+      } else {
+        this.phase = 'round_over';
+      }
+    }
+
+    nextRound() {
+      if (this.phase !== 'round_over') throw new Error('Партия ещё не завершена');
+      const winTeam = this.lastRoundSummary?.winnerTeamIdx;
+      const nextFirst = winTeam === 0 || winTeam === 1 ? winTeam : randomInt(this.playerCount);
+      this.startRound(nextFirst);
+    }
+
+    getStateForPlayer(viewerIdx) {
+      const me = this.players[viewerIdx];
+      const myTeamIdx = me.teamIdx;
+      const oppTeamIdx = 1 - myTeamIdx;
+      const revealAll = this.phase === 'round_over' || this.phase === 'match_over';
+
+      const myTeamScore = cardsPoints(this.teams[myTeamIdx].tricks);
+      const oppTeamScore = cardsPoints(this.teams[oppTeamIdx].tricks);
+
+      // Sanitize table plays: NEVER reveal discarded cards of other players!
+      const sanitizedPlays = this.table.plays.map((play) => {
+        const isHiddenDiscard = play.mode === 'discard' && play.seatIdx !== viewerIdx && !revealAll;
+        return {
+          seatIdx: play.seatIdx,
+          playerName: this.players[play.seatIdx].name,
+          teamIdx: this.players[play.seatIdx].teamIdx,
+          mode: play.mode,
+          count: play.count,
+          cards: isHiddenDiscard ? null : play.cards,
+          pairing: play.mode === 'beat' ? play.pairing : null,
+        };
+      });
+
+      const seats = this.players.map((p) => ({
+        seatIdx: p.seatIdx,
+        teamIdx: p.teamIdx,
+        name: p.name,
+        isBot: p.isBot,
+        handCount: p.hand.length,
+        hand: p.seatIdx === viewerIdx || revealAll ? p.hand : null,
+        isTurn:
+          (this.phase === 'attack' || this.phase === 'defend') &&
+          this.turnSeatIdx === p.seatIdx,
+      }));
+
+      return {
+        phase: this.phase,
+        roundNumber: this.roundNumber,
+        dealSeq: this.dealSeq,
+        options: this.options,
+        mySeatIdx: viewerIdx,
+        myTeamIdx,
+        leaderIdx: this.leaderIdx,
+        turnSeatIdx: this.turnSeatIdx,
+        isMyTurn:
+          (this.phase === 'attack' || this.phase === 'defend') &&
+          this.turnSeatIdx === viewerIdx,
+        deckCount: this.deck.length,
+        trumpSuit: this.trumpSuit,
+        trumpCard: this.deck.length > 0 ? this.trumpCard : null,
+        seats,
+        teams: [
+          {
+            teamIdx: 0,
+            name: this.teams[0].name,
+            wins: this.teams[0].wins,
+            tricksCount: this.teams[0].tricks.length,
+            totalMatchPoints: this.teams[0].totalMatchPoints,
+            score:
+              (myTeamIdx === 0 && this.options.showScore) || revealAll
+                ? cardsPoints(this.teams[0].tricks)
+                : null,
+          },
+          {
+            teamIdx: 1,
+            name: this.teams[1].name,
+            wins: this.teams[1].wins,
+            tricksCount: this.teams[1].tricks.length,
+            totalMatchPoints: this.teams[1].totalMatchPoints,
+            score:
+              (myTeamIdx === 1 && this.options.showScore) || revealAll
+                ? cardsPoints(this.teams[1].tricks)
+                : null,
+          },
+        ],
+        me: {
+          seatIdx: viewerIdx,
+          teamIdx: myTeamIdx,
+          name: me.name,
+          hand: me.hand,
+          score: this.options.showScore || revealAll ? myTeamScore : null,
+          canDeclareBura:
+            this.phase === 'attack' &&
+            this.turnSeatIdx === viewerIdx &&
+            hasBura(me.hand, this.trumpSuit, this.options.handSize),
+          canDeclareThirtyOne:
+            this.phase === 'attack' &&
+            this.turnSeatIdx === viewerIdx &&
+            this.teams[myTeamIdx].tricks.length > 0,
+        },
+        table: {
+          attackCount: this.table.attackCount,
+          plays: sanitizedPlays,
+          currentWinningSeat: this.table.currentWinningSeat,
+          currentWinningTeam:
+            this.table.currentWinningSeat !== null
+              ? this.players[this.table.currentWinningSeat].teamIdx
+              : null,
+          currentWinningCards: this.table.currentWinningCards,
+          trickWinnerSeat: this.table.trickWinnerSeat,
+          trickWinnerTeam: this.table.trickWinnerTeam,
+          trickPoints:
+            this.table.trickWinnerTeam === myTeamIdx || revealAll
+              ? this.table.trickPoints
+              : null,
+          lastPlaySeq: this.table.lastPlaySeq,
+        },
+        lastRoundSummary: this.lastRoundSummary,
+        matchWinnerTeamIdx: this.matchWinnerTeamIdx,
+      };
+    }
+  }
+
+  // --- AI Bot (supports 1v1 and 2v2 team awareness!) ---
+  function combinations(arr, k) {
+    if (k === 0) return [[]];
+    if (arr.length < k) return [];
+    const result = [];
+    function helper(start, current) {
+      if (current.length === k) {
+        result.push([...current]);
+        return;
+      }
+      for (let i = start; i < arr.length; i++) {
+        current.push(arr[i]);
+        helper(i + 1, current);
+        current.pop();
+      }
+    }
+    helper(0, []);
+    return result;
+  }
+
+  function cardKeepValue(card, trumpSuit) {
+    return (card.suit === trumpSuit ? 25 : 0) + cardPoints(card) * 1.4 + RANK_STRENGTH[card.rank] * 0.8;
+  }
+
+  function chooseBotAction(game, botSeatIdx) {
+    const bot = game.players[botSeatIdx];
+    const myTeam = game.teams[bot.teamIdx];
+    const hand = bot.hand;
+    const trumpSuit = game.trumpSuit;
+
+    if (game.phase === 'attack' && game.turnSeatIdx === botSeatIdx) {
+      if (hasBura(hand, trumpSuit, game.options.handSize)) return { action: 'declare_bura' };
+      if (cardsPoints(myTeam.tricks) >= 31) return { action: 'declare_31' };
+
+      const minHand = Math.min(...game.players.map((p) => p.hand.length));
+      const bySuit = new Map();
+      for (const c of hand) {
+        if (!bySuit.has(c.suit)) bySuit.set(c.suit, []);
+        bySuit.get(c.suit).push(c);
+      }
+
+      const candidates = [];
+      for (const [suit, cards] of bySuit.entries()) {
+        const sorted = [...cards].sort((a, b) => RANK_STRENGTH[a.rank] - RANK_STRENGTH[b.rank]);
+        const maxK = Math.min(sorted.length, minHand, game.options.handSize);
+        for (let k = 1; k <= maxK; k++) {
+          for (const subset of combinations(sorted, k)) {
+            candidates.push({ suit, cards: subset });
+          }
+        }
+      }
+
+      let best = candidates[0];
+      let bestScore = -Infinity;
+      for (const cand of candidates) {
+        const isTrump = cand.suit === trumpSuit;
+        const pts = cardsPoints(cand.cards);
+        const count = cand.cards.length;
+        const avgStrength = cand.cards.reduce((s, c) => s + RANK_STRENGTH[c.rank], 0) / count;
+        let score = 0;
+
+        if (!isTrump && count >= 2) {
+          score += count * 12 + avgStrength * 1.5 + (cand.cards.some((c) => c.rank === 'A') ? 6 : 0);
+        } else if (!isTrump && count === 1) {
+          score += cand.cards[0].rank === 'A' ? 10 : pts === 0 ? 9 - avgStrength * 0.4 : 4 - pts * 0.3;
+        } else {
+          score += count >= 2 ? 11 + avgStrength : game.deck.length <= 8 ? 8 + avgStrength * 0.6 : -5 - pts * 0.5;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          best = cand;
+        }
+      }
+      return { action: 'attack', cardIds: best.cards.map((c) => c.id) };
+    }
+
+    if (game.phase === 'defend' && game.turnSeatIdx === botSeatIdx) {
+      const targetCards = game.table.currentWinningCards;
+      const n = game.table.attackCount;
+      const subsets = combinations(hand, n);
+
+      const partnerIsWinning =
+        game.options.mode === '2v2' &&
+        game.table.currentWinningSeat !== null &&
+        game.players[game.table.currentWinningSeat].teamIdx === bot.teamIdx;
+
+      // In 2v2: if our partner is currently winning the trick, feed them high non-trump points ("дать очки")!
+      if (partnerIsWinning && game.table.plays.length === game.playerCount - 1) {
+        let bestFeed = subsets[0];
+        let bestFeedScore = -Infinity;
+        for (const subset of subsets) {
+          const pts = cardsPoints(subset);
+          const trumpPenalty = subset.filter((c) => c.suit === trumpSuit).length * 14;
+          const s = pts * 2 - trumpPenalty;
+          if (s > bestFeedScore) {
+            bestFeedScore = s;
+            bestFeed = subset;
+          }
+        }
+        return { action: 'defend', cardIds: bestFeed.map((c) => c.id), mode: 'discard' };
+      }
+
+      let bestBeat = null;
+      let bestBeatCost = Infinity;
+      let bestDiscard = subsets[0];
+      let bestDiscardCost = Infinity;
+
+      for (const subset of subsets) {
+        const cost = subset.reduce((sum, c) => sum + cardKeepValue(c, trumpSuit), 0);
+        if (cost < bestDiscardCost) {
+          bestDiscardCost = cost;
+          bestDiscard = subset;
+        }
+        if (findWinningPairing(subset, targetCards, trumpSuit) && cost < bestBeatCost) {
+          bestBeatCost = cost;
+          bestBeat = subset;
+        }
+      }
+
+      if (bestBeat && !partnerIsWinning) {
+        const myScore = cardsPoints(myTeam.tricks);
+        const tablePts = cardsPoints(game.table.plays.flatMap((p) => p.cards));
+        const gainPts = tablePts + cardsPoints(bestBeat);
+        const usesHighTrump = bestBeat.some(
+          (c) => c.suit === trumpSuit && (c.rank === 'A' || c.rank === '10')
+        );
+        if (
+          myScore + gainPts >= 31 ||
+          tablePts >= 4 ||
+          !usesHighTrump ||
+          game.deck.length <= 8 ||
+          bestDiscardCost > 18
+        ) {
+          return { action: 'defend', cardIds: bestBeat.map((c) => c.id), mode: 'beat' };
+        }
+      }
+
+      return { action: 'defend', cardIds: bestDiscard.map((c) => c.id), mode: 'discard' };
+    }
+
+    return null;
+  }
+
+  global.BuraCore = {
+    BuraGame,
+    chooseBotAction,
+    canBeatSingle,
+    findWinningPairing,
+    hasBura,
+    cardsPoints,
+    RANK_STRENGTH,
+    RANK_POINTS,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+(() => {
+  const { BuraGame, chooseBotAction, findWinningPairing } = window.BuraCore;
+  const BuraAuth = window.BuraAuth;
+
+  const SUIT_SYMBOLS = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+  const RANK_LABELS = { '6': '6', '7': '7', '8': '8', '9': '9', '10': '10', J: 'В', Q: 'Д', K: 'К', A: 'Т' };
+  const ROOM_PREFIX = 'bura31-room-';
+  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  const PEER_CONFIG = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+      ],
+    },
+  };
+
+  // --- Sound Engine ---
+  let soundEnabled = localStorage.getItem('bura_sound') !== 'false';
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTone(freq, duration = 0.08, type = 'triangle', gainVal = 0.07, delay = 0) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.01);
+  }
+
+  function playDealSound(count = 3) {
+    for (let i = 0; i < Math.min(count, 5); i++) {
+      playTone(260 + i * 35, 0.045, 'triangle', 0.05, i * 0.07);
+    }
+  }
+
+  function playThrowSound() {
+    playTone(340, 0.06, 'triangle', 0.07);
+    playTone(480, 0.05, 'sine', 0.04, 0.025);
+  }
+
+  function playWinSound() {
+    playTone(523.25, 0.12, 'triangle', 0.08, 0);
+    playTone(659.25, 0.14, 'triangle', 0.08, 0.09);
+    playTone(783.99, 0.2, 'triangle', 0.09, 0.18);
+  }
+
+  function playLoseSound() {
+    playTone(330, 0.14, 'sine', 0.07, 0);
+    playTone(260, 0.2, 'sine', 0.07, 0.11);
+  }
+
+  function generateRoomCode() {
+    let code = '';
+    for (let i = 0; i < 5; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    return code;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
+
+  // --- DOM ---
+  const $ = (id) => document.getElementById(id);
+  const lobbyScreen = $('lobby-screen');
+  const gameScreen = $('game-screen');
+  const connectionBadge = $('connection-badge');
+
+  const userPill = $('user-pill');
+  const userPillName = $('user-pill-name');
+  const userPillStats = $('user-pill-stats');
+  const btnOpenAuth = $('btn-open-auth');
+  const btnLogout = $('btn-logout');
+
+  const playerNameInput = $('player-name');
+  const gameModeSelect = $('game-mode');
+  const handSizeSelect = $('hand-size');
+  const targetWinsSelect = $('target-wins');
+  const showScoreSelect = $('show-score');
+  const joinCodeInput = $('join-code-input');
+
+  const dbModeBadge = $('db-mode-badge');
+  const tabTopWins = $('tab-top-wins');
+  const tabTopPoints = $('tab-top-points');
+  const leaderboardList = $('leaderboard-list');
+
+  const roomCodeDisplay = $('room-code-display');
+  const modePill = $('mode-pill');
+  const waitingOverlay = $('waiting-overlay');
+  const waitingTitle = $('waiting-title');
+  const waitingSubtitle = $('waiting-subtitle');
+  const waitingCodeText = $('waiting-code-text');
+  const waitingPlayersList = $('waiting-players-list');
+  const btnStartWithBots = $('btn-start-with-bots');
+
+  const scoreTeam0Name = $('score-team0-name');
+  const scoreTeam0Wins = $('score-team0-wins');
+  const scoreTeam1Wins = $('score-team1-wins');
+  const scoreTeam1Name = $('score-team1-name');
+  const scoreTarget = $('score-target');
+
+  const seatTopAvatar = $('seat-top-avatar');
+  const seatTopName = $('seat-top-name');
+  const seatTopTeam = $('seat-top-team');
+  const seatTopTurn = $('seat-top-turn');
+  const seatTopStats = $('seat-top-stats');
+  const seatTopHand = $('seat-top-hand');
+
+  const seatLeftZone = $('seat-left-zone');
+  const seatLeftAvatar = $('seat-left-avatar');
+  const seatLeftName = $('seat-left-name');
+  const seatLeftTurn = $('seat-left-turn');
+  const seatLeftHand = $('seat-left-hand');
+
+  const seatRightZone = $('seat-right-zone');
+  const seatRightAvatar = $('seat-right-avatar');
+  const seatRightName = $('seat-right-name');
+  const seatRightTurn = $('seat-right-turn');
+  const seatRightHand = $('seat-right-hand');
+
+  const deckBackEl = $('deck-back');
+  const deckCountEl = $('deck-count');
+  const trumpCardSlot = $('trump-card-slot');
+  const trumpSuitBadge = $('trump-suit-badge');
+
+  const statusBanner = $('status-banner');
+  const tableCardsEl = $('table-cards');
+  const trickOutcomeEl = $('trick-outcome');
+
+  const btnAttack = $('btn-attack');
+  const btnBeat = $('btn-beat');
+  const btnDiscard = $('btn-discard');
+  const btnDeclare31 = $('btn-declare-31');
+  const btnDeclareBura = $('btn-declare-bura');
+
+  const myHandEl = $('my-hand');
+  const myNameEl = $('my-name');
+  const myTeamBadge = $('my-team-badge');
+  const myTurnTag = $('my-turn-tag');
+  const myTricksCount = $('my-tricks-count');
+  const myScoreEl = $('my-score');
+
+  const chatPanel = $('chat-panel');
+  const chatMessages = $('chat-messages');
+  const chatForm = $('chat-form');
+  const chatInput = $('chat-input');
+
+  const summaryModal = $('summary-modal');
+  const summaryBadge = $('summary-badge');
+  const summaryTitle = $('summary-title');
+  const summaryMessage = $('summary-message');
+  const sumT0Name = $('sum-t0-name');
+  const sumT0Pts = $('sum-t0-pts');
+  const sumT1Name = $('sum-t1-name');
+  const sumT1Pts = $('sum-t1-pts');
+  const summaryHands = $('summary-hands');
+  const btnNextRound = $('btn-next-round');
+  const btnRematch = $('btn-rematch');
+  const rematchStatus = $('rematch-status');
+
+  const authModal = $('auth-modal');
+  const authModalTitle = $('auth-modal-title');
+  const tabAuthLogin = $('tab-auth-login');
+  const tabAuthRegister = $('tab-auth-register');
+  const authForm = $('auth-form');
+  const authUsernameGroup = $('auth-username-group');
+  const authUsernameInput = $('auth-username');
+  const authEmailLabel = $('auth-email-label');
+  const authEmailInput = $('auth-email');
+  const authPasswordInput = $('auth-password');
+  const btnAuthSubmit = $('btn-auth-submit');
+  const authHint = $('auth-hint');
+
+  const rulesModal = $('rules-modal');
+  const btnSound = $('btn-sound');
+  const toastContainer = $('toast-container');
+
+  // --- Session State ---
+  let currentUser = null;
+  let authMode = 'login'; // 'login' | 'register'
+  let leaderboardSort = 'wins'; // 'wins' | 'total_points'
+
+  let netMode = null; // 'bot' | 'host' | 'guest'
+  let localGame = null;
+  let peer = null;
+  let guestConn = null; // guest -> host
+  let hostConns = new Map(); // seatIdx -> DataConnection (for host)
+  let lobbySeats = []; // [{ seatIdx, name, connected, isBot }]
+  let currentRoomCode = null;
+  let gameState = null;
+
+  let selectedCardIds = []; // Ordered array so player controls exact card order!
+  let lastPhase = null;
+  let lastDealSeq = 0;
+  let lastPlaySeq = 0;
+  let trickTimer = null;
+  let botTimer = null;
+  let rematchReady = new Set();
+  let matchStatsRecorded = false;
+  let buraCountThisMatch = 0;
+
+  // Init name & badges
+  const savedName = localStorage.getItem('bura_player_name') || `Игрок_${Math.floor(100 + Math.random() * 900)}`;
+  playerNameInput.value = savedName;
+  btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+
+  if (typeof window.Peer !== 'undefined') {
+    connectionBadge.textContent = '🟢 Онлайн готов (P2P + Бот)';
+    connectionBadge.className = 'badge badge-connected';
+  } else {
+    connectionBadge.textContent = '🟡 Офлайн (доступен Бот)';
+    connectionBadge.className = 'badge badge-connecting';
+  }
+
+  dbModeBadge.textContent = BuraAuth.isCloud ? '☁️ Supabase' : '💾 Локально';
+  dbModeBadge.className = BuraAuth.isCloud ? 'badge badge-connected' : 'badge';
+
+  function showToast(text, isError = false) {
+    const el = document.createElement('div');
+    el.className = `toast${isError ? ' toast-error' : ''}`;
+    el.textContent = text;
+    toastContainer.appendChild(el);
+    setTimeout(() => el.remove(), 3800);
+  }
+
+  function getPlayerName() {
+    const name = playerNameInput.value.trim().slice(0, 20) || 'Игрок';
+    localStorage.setItem('bura_player_name', name);
+    return name;
+  }
+
+  function getGameOptions() {
+    return {
+      mode: gameModeSelect.value === '2v2' ? '2v2' : '1v1',
+      handSize: Number(handSizeSelect.value) || 4,
+      targetWins: Number(targetWinsSelect.value) || 3,
+      showScore: showScoreSelect.value === 'true',
+    };
+  }
+
+  function showScreen(name) {
+    lobbyScreen.classList.toggle('active', name === 'lobby');
+    gameScreen.classList.toggle('active', name === 'game');
+  }
+
+  // --- Auth & Leaderboard ---
+  async function refreshUserAndLeaderboard() {
+    try {
+      currentUser = await BuraAuth.getCurrentUser();
+    } catch {
+      currentUser = null;
+    }
+
+    if (currentUser) {
+      userPill.classList.remove('hidden');
+      btnOpenAuth.classList.add('hidden');
+      userPillName.textContent = currentUser.username;
+      userPillStats.textContent = `🏆${currentUser.wins || 0} • ⭐${currentUser.total_points || 0}`;
+      playerNameInput.value = currentUser.username;
+      localStorage.setItem('bura_player_name', currentUser.username);
+    } else {
+      userPill.classList.add('hidden');
+      btnOpenAuth.classList.remove('hidden');
+    }
+
+    await refreshLeaderboard();
+  }
+
+  async function refreshLeaderboard() {
+    try {
+      const list = await BuraAuth.getLeaderboard(leaderboardSort, 20);
+      if (!list || list.length === 0) {
+        leaderboardList.innerHTML =
+          '<div class="empty-state">Пока пусто. Зарегистрируйся и сыграй матч, чтобы занять 1-е место!</div>';
+        return;
+      }
+
+      leaderboardList.innerHTML = '';
+      list.forEach((p, idx) => {
+        const row = document.createElement('div');
+        row.className = 'lb-row';
+        const rankClass = idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : '';
+        const primaryMetric =
+          leaderboardSort === 'wins'
+            ? `🏆 ${p.wins} побед`
+            : `⭐ ${p.total_points} очк.`;
+        const secondaryMetric =
+          leaderboardSort === 'wins'
+            ? `Очков: ${p.total_points} • Игр: ${p.games_played}`
+            : `Побед: ${p.wins} • Игр: ${p.games_played}`;
+        row.innerHTML = `
+          <div class="lb-left">
+            <span class="lb-rank ${rankClass}">${idx + 1}</span>
+            <div>
+              <div class="lb-name">${escapeHtml(p.username)}</div>
+              <div class="lb-sub">${secondaryMetric}</div>
+            </div>
+          </div>
+          <div class="lb-score">${primaryMetric}</div>
+        `;
+        leaderboardList.appendChild(row);
+      });
+    } catch (err) {
+      leaderboardList.innerHTML = `<div class="empty-state">Ошибка загрузки топа: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function setAuthTab(tab) {
+    authMode = tab;
+    const isReg = tab === 'register';
+    tabAuthLogin.classList.toggle('active', !isReg);
+    tabAuthRegister.classList.toggle('active', isReg);
+    authModalTitle.textContent = isReg ? 'Регистрация' : 'Вход в аккаунт';
+    authUsernameGroup.classList.toggle('hidden', !isReg);
+    authUsernameInput.required = isReg;
+    authEmailLabel.textContent = isReg ? 'Email' : BuraAuth.isCloud ? 'Email' : 'Email или Никнейм';
+    btnAuthSubmit.textContent = isReg ? 'Создать аккаунт' : 'Войти';
+    authHint.textContent = BuraAuth.isCloud
+      ? 'Подключено облако Supabase — твой профиль и топ синхронизируются для всех игроков!'
+      : 'Локальный режим (добавьте ключи в supabase-config.js для общего облачного топа).';
+  }
+
+  // --- Network & Timers ---
+  function clearTimers() {
+    if (trickTimer) { clearTimeout(trickTimer); trickTimer = null; }
+    if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+  }
+
+  function cleanupNetwork() {
+    clearTimers();
+    rematchReady.clear();
+    if (guestConn) { try { guestConn.close(); } catch {} guestConn = null; }
+    for (const c of hostConns.values()) { try { c.close(); } catch {} }
+    hostConns.clear();
+    if (peer) { try { peer.destroy(); } catch {} peer = null; }
+    localGame = null;
+    lobbySeats = [];
+    currentRoomCode = null;
+    gameState = null;
+    netMode = null;
+    lastPhase = null;
+    lastDealSeq = 0;
+    lastPlaySeq = 0;
+    selectedCardIds = [];
+    matchStatsRecorded = false;
+    buraCountThisMatch = 0;
+  }
+
+  function leaveToLobby(toastMsg = null, isError = false) {
+    if (guestConn && guestConn.open) {
+      try { guestConn.send({ type: 'leave' }); } catch {}
+    }
+    for (const c of hostConns.values()) {
+      if (c.open) { try { c.send({ type: 'leave' }); } catch {} }
+    }
+    cleanupNetwork();
+    chatMessages.innerHTML = '';
+    summaryModal.classList.add('hidden');
+    waitingOverlay.classList.add('hidden');
+    showScreen('lobby');
+    refreshUserAndLeaderboard();
+    if (toastMsg) showToast(toastMsg, isError);
+  }
+
+  // --- Authoritative Game Engine Helpers ---
+  function syncAuthoritativeState() {
+    if (!localGame) return;
+    gameState = localGame.getStateForPlayer(0);
+    renderGame();
+
+    if (netMode === 'host') {
+      for (const [seatIdx, c] of hostConns.entries()) {
+        if (c && c.open) {
+          c.send({
+            type: 'game_state',
+            roomCode: currentRoomCode,
+            state: localGame.getStateForPlayer(seatIdx),
+          });
+        }
+      }
+    }
+  }
+
+  function broadcastLobbyRoster() {
+    renderWaitingRoster();
+    for (const c of hostConns.values()) {
+      if (c && c.open) {
+        c.send({ type: 'waiting_roster', roster: lobbySeats, roomCode: currentRoomCode });
+      }
+    }
+  }
+
+  function scheduleTrickAdvance() {
+    if (trickTimer) clearTimeout(trickTimer);
+    trickTimer = setTimeout(() => {
+      trickTimer = null;
+      if (!localGame || localGame.phase !== 'trick_result') return;
+      localGame.advanceAfterTrick();
+      syncAuthoritativeState();
+      maybeScheduleBotTurn();
+    }, 1450);
+  }
+
+  function maybeScheduleBotTurn() {
+    if (!localGame || (netMode !== 'bot' && netMode !== 'host')) return;
+    if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+
+    const g = localGame;
+    if (g.phase !== 'attack' && g.phase !== 'defend') return;
+    const activePlayer = g.players[g.turnSeatIdx];
+    if (!activePlayer || !activePlayer.isBot) return;
+
+    botTimer = setTimeout(() => {
+      botTimer = null;
+      if (!localGame) return;
+      const seatIdx = localGame.turnSeatIdx;
+      if (!localGame.players[seatIdx]?.isBot) return;
+      try {
+        const decision = chooseBotAction(localGame, seatIdx);
+        if (!decision) return;
+        if (decision.action === 'declare_bura') localGame.declareBura(seatIdx);
+        else if (decision.action === 'declare_31') localGame.declareThirtyOne(seatIdx);
+        else if (decision.action === 'attack') localGame.attack(seatIdx, decision.cardIds);
+        else if (decision.action === 'defend') {
+          localGame.defend(seatIdx, decision.cardIds, decision.mode);
+          if (localGame.phase === 'trick_result') scheduleTrickAdvance();
+        }
+        syncAuthoritativeState();
+        maybeScheduleBotTurn();
+      } catch (err) {
+        console.error(err);
+      }
+    }, 720);
+  }
+
+  function handleAuthoritativeAction(seatIdx, msg) {
+    if (!localGame) return;
+    try {
+      switch (msg.type) {
+        case 'attack':
+          localGame.attack(seatIdx, msg.cardIds);
+          syncAuthoritativeState();
+          maybeScheduleBotTurn();
+          break;
+        case 'defend':
+          localGame.defend(seatIdx, msg.cardIds, msg.mode || 'beat');
+          syncAuthoritativeState();
+          if (localGame.phase === 'trick_result') scheduleTrickAdvance();
+          else maybeScheduleBotTurn();
+          break;
+        case 'declare_bura':
+          localGame.declareBura(seatIdx);
+          if (seatIdx === 0) buraCountThisMatch += 1;
+          syncAuthoritativeState();
+          break;
+        case 'declare_31':
+          localGame.declareThirtyOne(seatIdx);
+          syncAuthoritativeState();
+          break;
+        case 'next_round':
+          if (localGame.phase !== 'round_over') return;
+          localGame.nextRound();
+          syncAuthoritativeState();
+          maybeScheduleBotTurn();
+          break;
+        case 'rematch':
+          if (localGame.phase !== 'match_over') return;
+          matchStatsRecorded = false;
+          buraCountThisMatch = 0;
+          if (netMode === 'bot' || hostConns.size === 0) {
+            localGame.startMatch();
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+          } else {
+            rematchReady.add(seatIdx);
+            const humanCount = 1 + hostConns.size;
+            if (rematchReady.size >= humanCount) {
+              rematchReady.clear();
+              localGame.startMatch();
+              syncAuthoritativeState();
+              maybeScheduleBotTurn();
+            } else {
+              const fromName = localGame.players[seatIdx].name;
+              const txt = `${fromName} готов к реваншу (${rematchReady.size}/${humanCount})…`;
+              rematchStatus.textContent = txt;
+              rematchStatus.classList.remove('hidden');
+              for (const c of hostConns.values()) {
+                if (c.open) c.send({ type: 'rematch_waiting', text: txt });
+              }
+            }
+          }
+          break;
+      }
+    } catch (err) {
+      const errMsg = err?.message || 'Ошибка хода';
+      if (seatIdx === 0) showToast(errMsg, true);
+      else {
+        const c = hostConns.get(seatIdx);
+        if (c && c.open) c.send({ type: 'error', message: errMsg });
+      }
+    }
+  }
+
+  function dispatchMyAction(msg) {
+    if (netMode === 'bot' || netMode === 'host') {
+      handleAuthoritativeAction(0, msg);
+    } else if (netMode === 'guest') {
+      if (guestConn && guestConn.open) {
+        if (msg.type === 'declare_bura') buraCountThisMatch += 1;
+        if (msg.type === 'rematch') { matchStatsRecorded = false; buraCountThisMatch = 0; }
+        guestConn.send(msg);
+      } else {
+        showToast('Соединение с комнатой потеряно', true);
+      }
+    }
+  }
+
+  // --- Mode 1: Play vs Bot (1v1 or 2v2!) ---
+  function startBotGame() {
+    cleanupNetwork();
+    netMode = 'bot';
+    const opts = getGameOptions();
+    currentRoomCode = 'БОТ';
+    chatMessages.innerHTML = '';
+
+    localGame = new BuraGame(opts);
+    localGame.setPlayer(0, { id: 'me', name: getPlayerName(), isBot: false });
+    if (opts.mode === '2v2') {
+      localGame.setPlayer(1, { id: 'bot1', name: 'Бот Азамат', isBot: true });
+      localGame.setPlayer(2, { id: 'bot2', name: 'Напарник Бот', isBot: true });
+      localGame.setPlayer(3, { id: 'bot3', name: 'Бот Тимур', isBot: true });
+    } else {
+      localGame.setPlayer(1, { id: 'bot1', name: 'Бот Мастер', isBot: true });
+    }
+    localGame.startMatch();
+    syncAuthoritativeState();
+    maybeScheduleBotTurn();
+  }
+
+  // --- Mode 2: Host P2P Room (1v1 or 2v2!) ---
+  function createFriendRoom() {
+    if (typeof window.Peer === 'undefined') {
+      showToast('Не удалось загрузить PeerJS. Проверьте интернет или играйте с Ботом.', true);
+      return;
+    }
+
+    cleanupNetwork();
+    netMode = 'host';
+    const opts = getGameOptions();
+    currentRoomCode = generateRoomCode();
+    chatMessages.innerHTML = '';
+
+    localGame = new BuraGame(opts);
+    const totalSeats = localGame.playerCount;
+    // Preferred join order in 2v2: seat 2 (partner) or seat 1 (opponent) -> fill 1, 2, 3
+    lobbySeats = [];
+    for (let i = 0; i < totalSeats; i++) {
+      const isHost = i === 0;
+      lobbySeats.push({
+        seatIdx: i,
+        teamIdx: i % 2,
+        name: isHost ? getPlayerName() : 'Ожидание…',
+        connected: isHost,
+        isBot: false,
+      });
+      localGame.setPlayer(i, {
+        id: isHost ? 'host' : null,
+        name: isHost ? getPlayerName() : `Игрок ${i + 1}`,
+        isBot: false,
+      });
+    }
+
+    waitingTitle.textContent = opts.mode === '2v2' ? 'Комната 2×2 — ожидание друзей' : 'Ожидание друга…';
+    waitingSubtitle.textContent = 'Отправьте код комнаты или ссылку друзьям:';
+    btnStartWithBots.classList.toggle('hidden', opts.mode !== '2v2');
+
+    gameState = localGame.getStateForPlayer(0);
+    renderGame();
+    renderWaitingRoster();
+
+    const peerId = ROOM_PREFIX + currentRoomCode;
+    peer = new window.Peer(peerId, PEER_CONFIG);
+
+    peer.on('open', () => {
+      showToast(`Комната ${currentRoomCode} создана!`);
+    });
+
+    peer.on('connection', (incoming) => {
+      if (localGame.phase !== 'waiting') {
+        incoming.on('open', () => {
+          incoming.send({ type: 'error', message: 'Игра в этой комнате уже идёт' });
+          setTimeout(() => incoming.close(), 300);
+        });
+        return;
+      }
+
+      const emptySeat = lobbySeats.find((s) => !s.connected);
+      if (!emptySeat) {
+        incoming.on('open', () => {
+          incoming.send({ type: 'error', message: 'Комната уже заполнена' });
+          setTimeout(() => incoming.close(), 300);
+        });
+        return;
+      }
+
+      const seatIdx = emptySeat.seatIdx;
+      hostConns.set(seatIdx, incoming);
+      emptySeat.connected = true;
+
+      incoming.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'hello') {
+          const guestName = String(data.name || 'Друг').trim().slice(0, 20) || 'Друг';
+          emptySeat.name = guestName;
+          localGame.setPlayer(seatIdx, { id: `guest_${seatIdx}`, name: guestName, isBot: false });
+          showToast(`${guestName} зашёл за стол!`);
+          broadcastLobbyRoster();
+
+          if (lobbySeats.every((s) => s.connected)) {
+            localGame.startMatch();
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+          }
+        } else if (data.type === 'chat') {
+          const text = String(data.text || '').trim().slice(0, 120);
+          if (!text) return;
+          const fromName = localGame.players[seatIdx].name;
+          appendChatMessage(fromName, text, false);
+          for (const [otherSeat, c] of hostConns.entries()) {
+            if (c.open) c.send({ type: 'chat', fromName, text, senderSeat: seatIdx });
+          }
+        } else if (data.type === 'leave') {
+          handleGuestDisconnect(seatIdx);
+        } else {
+          handleAuthoritativeAction(seatIdx, data);
+        }
+      });
+
+      incoming.on('close', () => handleGuestDisconnect(seatIdx));
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') createFriendRoom();
+      else showToast(`Ошибка сети: ${err.type || err.message}`, true);
+    });
+  }
+
+  function handleGuestDisconnect(seatIdx) {
+    if (netMode !== 'host' || !localGame) return;
+    if (!hostConns.has(seatIdx)) return;
+    hostConns.delete(seatIdx);
+
+    if (localGame.phase === 'waiting') {
+      const slot = lobbySeats.find((s) => s.seatIdx === seatIdx);
+      if (slot) {
+        slot.connected = false;
+        slot.name = 'Ожидание…';
+      }
+      broadcastLobbyRoster();
+      showToast('Игрок вышел из комнаты');
+    } else {
+      // Mid-game disconnect: in 2v2 replace with Bot so match continues smoothly; in 1v1 return to lobby
+      if (localGame.options.mode === '2v2') {
+        localGame.players[seatIdx].isBot = true;
+        localGame.players[seatIdx].name += ' (Бот)';
+        showToast('Игрок отключился — его заменил Бот');
+        syncAuthoritativeState();
+        maybeScheduleBotTurn();
+      } else {
+        leaveToLobby('Соперник покинул стол', true);
+      }
+    }
+  }
+
+  function startHostRoomWithBots() {
+    if (netMode !== 'host' || !localGame || localGame.phase !== 'waiting') return;
+    const botNames = ['Бот Мастер', 'Бот Азамат', 'Бот Тимур'];
+    let b = 0;
+    for (const slot of lobbySeats) {
+      if (!slot.connected) {
+        const bName = botNames[b++ % botNames.length];
+        slot.connected = true;
+        slot.isBot = true;
+        slot.name = bName;
+        localGame.setPlayer(slot.seatIdx, { id: `bot_${slot.seatIdx}`, name: bName, isBot: true });
+      }
+    }
+    localGame.startMatch();
+    syncAuthoritativeState();
+    maybeScheduleBotTurn();
+  }
+
+  // --- Mode 3: Join Friend's Room ---
+  function joinFriendRoom(rawCode) {
+    if (typeof window.Peer === 'undefined') {
+      showToast('Не удалось загрузить PeerJS. Проверьте интернет.', true);
+      return;
+    }
+
+    const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) {
+      showToast('Введите 5-значный код комнаты', true);
+      return;
+    }
+
+    cleanupNetwork();
+    netMode = 'guest';
+    currentRoomCode = code;
+    chatMessages.innerHTML = '';
+
+    showScreen('game');
+    roomCodeDisplay.textContent = code;
+    waitingCodeText.textContent = code;
+    waitingTitle.textContent = `Подключение к комнате ${code}…`;
+    waitingSubtitle.textContent = 'Устанавливаем прямое P2P-соединение…';
+    waitingPlayersList.innerHTML = '';
+    btnStartWithBots.classList.add('hidden');
+    waitingOverlay.classList.remove('hidden');
+
+    peer = new window.Peer(undefined, PEER_CONFIG);
+
+    const connectTimeout = setTimeout(() => {
+      if (netMode === 'guest' && (!guestConn || !guestConn.open)) {
+        leaveToLobby(`Не удалось подключиться к комнате ${code}. Проверьте код!`, true);
+      }
+    }, 12000);
+
+    peer.on('open', () => {
+      guestConn = peer.connect(ROOM_PREFIX + code, { reliable: true });
+
+      guestConn.on('open', () => {
+        clearTimeout(connectTimeout);
+        guestConn.send({ type: 'hello', name: getPlayerName() });
+      });
+
+      guestConn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'waiting_roster') {
+          lobbySeats = data.roster || [];
+          waitingTitle.textContent = 'Вы в комнате — ждём остальных…';
+          renderWaitingRoster();
+        } else if (data.type === 'game_state') {
+          gameState = data.state;
+          renderGame();
+        } else if (data.type === 'rematch_waiting') {
+          rematchStatus.textContent = data.text || 'Ожидание реванша…';
+          rematchStatus.classList.remove('hidden');
+        } else if (data.type === 'chat') {
+          appendChatMessage(data.fromName, data.text, gameState && data.senderSeat === gameState.mySeatIdx);
+        } else if (data.type === 'error') {
+          showToast(data.message || 'Ошибка', true);
+        } else if (data.type === 'leave') {
+          leaveToLobby('Хост закрыл комнату', true);
+        }
+      });
+
+      guestConn.on('close', () => {
+        clearTimeout(connectTimeout);
+        if (netMode === 'guest') leaveToLobby('Соединение с комнатой разорвано', true);
+      });
+    });
+
+    peer.on('error', (err) => {
+      clearTimeout(connectTimeout);
+      if (err.type === 'peer-unavailable') leaveToLobby(`Комната ${code} не найдена!`, true);
+      else leaveToLobby(`Ошибка подключения: ${err.type || err.message}`, true);
+    });
+  }
+
+  function renderWaitingRoster() {
+    if (!lobbySeats || lobbySeats.length === 0) {
+      waitingPlayersList.innerHTML = '';
+      return;
+    }
+    waitingPlayersList.innerHTML = '';
+    for (const s of lobbySeats) {
+      const row = document.createElement('div');
+      row.className = 'waiting-player-row';
+      const teamLabel = lobbySeats.length === 4
+        ? (s.teamIdx === 0 ? '<span class="team-badge team-a">Команда А</span>' : '<span class="team-badge team-b">Команда Б</span>')
+        : '';
+      row.innerHTML = `<span>${escapeHtml(s.name)}</span><span>${teamLabel} ${s.connected ? '✅' : '⏳'}</span>`;
+      waitingPlayersList.appendChild(row);
+    }
+  }
+
+  // --- Card Rendering & Selection ---
+  function isRedSuit(suit) {
+    return suit === 'hearts' || suit === 'diamonds';
+  }
+
+  function createCardElement(card, { trumpSuit = null, selectable = false, selectedOrder = 0, showPoints = true, dealDelayMs = null, throwAnim = false } = {}) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    if (isRedSuit(card.suit)) el.classList.add('red');
+    if (trumpSuit && card.suit === trumpSuit) el.classList.add('trump-card-glow');
+    if (selectedOrder > 0) el.classList.add('selected');
+    if (dealDelayMs !== null) {
+      el.classList.add('card-deal-anim');
+      el.style.animationDelay = `${dealDelayMs}ms`;
+    }
+    if (throwAnim) el.classList.add('card-throw-anim');
+
+    const rankText = RANK_LABELS[card.rank] || card.rank;
+    const suitSym = SUIT_SYMBOLS[card.suit] || '';
+
+    el.innerHTML = `
+      ${selectedOrder > 0 ? `<span class="card-order-badge">${selectedOrder}</span>` : ''}
+      <div class="card-corner">
+        <span class="card-rank">${rankText}</span>
+        <span class="card-suit-sm">${suitSym}</span>
+      </div>
+      ${showPoints && card.points > 0 ? `<span class="card-pts-tag">+${card.points}</span>` : ''}
+      <div class="card-center-suit">${suitSym}</div>
+      <div class="card-corner bottom">
+        <span class="card-rank">${rankText}</span>
+        <span class="card-suit-sm">${suitSym}</span>
+      </div>
+    `;
+
+    if (selectable) {
+      el.addEventListener('click', () => handleCardClick(card));
+    }
+    return el;
+  }
+
+  function createCardBackElement({ dealDelayMs = null, throwAnim = false } = {}) {
+    const el = document.createElement('div');
+    el.className = 'card-back';
+    if (dealDelayMs !== null) {
+      el.classList.add('card-deal-anim');
+      el.style.animationDelay = `${dealDelayMs}ms`;
+    }
+    if (throwAnim) el.classList.add('card-throw-anim');
+    return el;
+  }
+
+  function handleCardClick(card) {
+    if (!gameState || !gameState.isMyTurn) return;
+
+    const existingIdx = selectedCardIds.indexOf(card.id);
+    if (gameState.phase === 'attack') {
+      if (existingIdx !== -1) {
+        selectedCardIds.splice(existingIdx, 1);
+      } else {
+        const hand = gameState.me.hand;
+        if (selectedCardIds.length > 0) {
+          const firstCard = hand.find((c) => c.id === selectedCardIds[0]);
+          if (firstCard && firstCard.suit !== card.suit) {
+            selectedCardIds = [];
+          }
+        }
+        selectedCardIds.push(card.id);
+      }
+      playTone(430, 0.04, 'sine', 0.04);
+      renderHandAndActions(false);
+    } else if (gameState.phase === 'defend') {
+      const needed = gameState.table.attackCount;
+      if (existingIdx !== -1) {
+        selectedCardIds.splice(existingIdx, 1);
+      } else {
+        if (selectedCardIds.length >= needed) {
+          selectedCardIds.shift();
+        }
+        selectedCardIds.push(card.id);
+      }
+      playTone(430, 0.04, 'sine', 0.04);
+      renderHandAndActions(false);
+    }
+  }
+
+  function renderHandAndActions(animateDeal = false) {
+    if (!gameState) return;
+    const hand = gameState.me.hand || [];
+    const handIdSet = new Set(hand.map((c) => c.id));
+    selectedCardIds = selectedCardIds.filter((id) => handIdSet.has(id));
+
+    myHandEl.innerHTML = '';
+    const canSelect = gameState.isMyTurn && (gameState.phase === 'attack' || gameState.phase === 'defend');
+    hand.forEach((card, i) => {
+      const selIdx = selectedCardIds.indexOf(card.id);
+      myHandEl.appendChild(
+        createCardElement(card, {
+          trumpSuit: gameState.trumpSuit,
+          selectable: canSelect,
+          selectedOrder: selIdx !== -1 ? selIdx + 1 : 0,
+          dealDelayMs: animateDeal ? i * 80 : null,
+        })
+      );
+    });
+
+    const isAttack = gameState.phase === 'attack' && gameState.isMyTurn;
+    const isDefend = gameState.phase === 'defend' && gameState.isMyTurn;
+
+    btnAttack.classList.toggle('hidden', !isAttack);
+    btnBeat.classList.toggle('hidden', !isDefend);
+    btnDiscard.classList.toggle('hidden', !isDefend);
+    btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
+    btnDeclareBura.classList.toggle('hidden', !gameState.me.canDeclareBura);
+
+    const selectedCards = selectedCardIds
+      .map((id) => hand.find((c) => c.id === id))
+      .filter(Boolean);
+
+    if (isAttack) {
+      btnAttack.disabled = selectedCards.length < 1;
+      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Выберите карты для хода';
+    }
+
+    if (isDefend) {
+      const needed = gameState.table.attackCount;
+      const exactCount = selectedCards.length === needed;
+      const beats =
+        exactCount &&
+        Boolean(findWinningPairing(selectedCards, gameState.table.currentWinningCards, gameState.trumpSuit));
+      const partnerWinning =
+        gameState.options.mode === '2v2' &&
+        gameState.table.currentWinningTeam === gameState.myTeamIdx;
+
+      btnBeat.disabled = !beats;
+      btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить';
+
+      // ALWAYS allow free discard even when player can beat!
+      btnDiscard.disabled = !exactCount;
+      if (!exactCount) {
+        btnDiscard.textContent = `Выберите ${needed} карт(ы)`;
+      } else if (partnerWinning) {
+        btnDiscard.textContent = `🤝 Дать очки напарнику (${needed})`;
+      } else {
+        btnDiscard.textContent = `🙈 Скинуть втёмную (${needed})`;
+      }
+    }
+  }
+
+  function renderOtherSeat(seat, { avatarEl, nameEl, turnEl, handEl, statsEl, teamEl }, is2v2, animateDeal) {
+    avatarEl.textContent = seat.isBot ? '🤖' : '👤';
+    nameEl.textContent = seat.name;
+    turnEl.classList.toggle('hidden', !seat.isTurn);
+
+    if (teamEl) {
+      if (is2v2) {
+        const isPartner = seat.teamIdx === gameState.myTeamIdx;
+        teamEl.textContent = isPartner ? 'Напарник (Ком. А)' : 'Команда Б';
+        teamEl.className = `team-badge ${isPartner ? 'team-a' : 'team-b'}`;
+      } else {
+        teamEl.textContent = '';
+        teamEl.className = 'team-badge hidden';
+      }
+    }
+
+    if (statsEl) {
+      const team = gameState.teams[seat.teamIdx];
+      const scoreTxt = team.score !== null ? ` • Очки: ${team.score}` : '';
+      statsEl.innerHTML = `Взятки: <strong>${team.tricksCount}</strong> карт${scoreTxt}`;
+    }
+
+    handEl.innerHTML = '';
+    if (seat.hand) {
+      seat.hand.forEach((c, i) => {
+        handEl.appendChild(
+          createCardElement(c, {
+            trumpSuit: gameState.trumpSuit,
+            showPoints: false,
+            dealDelayMs: animateDeal ? i * 70 : null,
+          })
+        );
+      });
+    } else {
+      for (let i = 0; i < seat.handCount; i++) {
+        handEl.appendChild(createCardBackElement({ dealDelayMs: animateDeal ? i * 70 : null }));
+      }
+    }
+  }
+
+  function renderGame() {
+    if (!gameState) return;
+    showScreen('game');
+
+    const is2v2 = gameState.options.mode === '2v2';
+    const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
+    if (animateDeal) {
+      lastDealSeq = gameState.dealSeq;
+      playDealSound(gameState.options.handSize);
+    }
+
+    const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
+    if (animateThrow) {
+      lastPlaySeq = gameState.table.lastPlaySeq;
+      playThrowSound();
+    }
+
+    roomCodeDisplay.textContent = currentRoomCode || '-----';
+    waitingCodeText.textContent = currentRoomCode || '-----';
+    modePill.textContent = `${is2v2 ? '2×2' : '1×1'} • ${gameState.options.handSize} карт`;
+    waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
+    chatPanel.classList.toggle('hidden', netMode === 'bot');
+
+    // Team scoreboard (always show My Team on the left!)
+    const myTeam = gameState.teams[gameState.myTeamIdx];
+    const oppTeam = gameState.teams[1 - gameState.myTeamIdx];
+    scoreTeam0Name.textContent = myTeam.name;
+    scoreTeam0Wins.textContent = myTeam.wins;
+    scoreTeam1Wins.textContent = oppTeam.wins;
+    scoreTeam1Name.textContent = oppTeam.name;
+    scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
+
+    // Map seats relative to me (Bottom = mySeatIdx)
+    const nSeats = gameState.seats.length;
+    if (is2v2) {
+      const leftSeat = gameState.seats[(gameState.mySeatIdx + 1) % nSeats];
+      const topSeat = gameState.seats[(gameState.mySeatIdx + 2) % nSeats];
+      const rightSeat = gameState.seats[(gameState.mySeatIdx + 3) % nSeats];
+
+      seatLeftZone.classList.remove('hidden');
+      seatRightZone.classList.remove('hidden');
+      renderOtherSeat(topSeat, { avatarEl: seatTopAvatar, nameEl: seatTopName, turnEl: seatTopTurn, handEl: seatTopHand, statsEl: seatTopStats, teamEl: seatTopTeam }, true, animateDeal);
+      renderOtherSeat(leftSeat, { avatarEl: seatLeftAvatar, nameEl: seatLeftName, turnEl: seatLeftTurn, handEl: seatLeftHand }, true, animateDeal);
+      renderOtherSeat(rightSeat, { avatarEl: seatRightAvatar, nameEl: seatRightName, turnEl: seatRightTurn, handEl: seatRightHand }, true, animateDeal);
+    } else {
+      const oppSeat = gameState.seats[(gameState.mySeatIdx + 1) % 2];
+      seatLeftZone.classList.add('hidden');
+      seatRightZone.classList.add('hidden');
+      renderOtherSeat(oppSeat, { avatarEl: seatTopAvatar, nameEl: seatTopName, turnEl: seatTopTurn, handEl: seatTopHand, statsEl: seatTopStats, teamEl: seatTopTeam }, false, animateDeal);
+    }
+
+    // My info
+    myNameEl.textContent = gameState.me.name;
+    myTeamBadge.classList.toggle('hidden', !is2v2);
+    myTricksCount.textContent = myTeam.tricksCount;
+    myScoreEl.textContent = gameState.me.score !== null ? gameState.me.score : 'скрыто';
+    myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
+
+    // Deck & Trump
+    deckCountEl.textContent = gameState.deckCount;
+    deckBackEl.classList.toggle('empty', gameState.deckCount === 0);
+    trumpCardSlot.innerHTML = '';
+    if (gameState.trumpCard) {
+      trumpCardSlot.appendChild(createCardElement(gameState.trumpCard, { showPoints: false }));
+    }
+    if (gameState.trumpSuit) {
+      trumpSuitBadge.textContent = SUIT_SYMBOLS[gameState.trumpSuit];
+      trumpSuitBadge.className = `trump-suit-badge ${isRedSuit(gameState.trumpSuit) ? 'suit-red' : 'suit-black'}`;
+    }
+
+    // Status Banner
+    const activePlayer = gameState.seats[gameState.turnSeatIdx];
+    statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
+    if (gameState.phase === 'waiting') {
+      statusBanner.textContent = 'Ожидание подключения игроков…';
+    } else if (gameState.phase === 'attack') {
+      statusBanner.textContent = gameState.isMyTurn
+        ? `Ваш ход: выберите от 1 до ${gameState.options.handSize} карт одной масти`
+        : `Ходит ${activePlayer.name}…`;
+    } else if (gameState.phase === 'defend') {
+      statusBanner.textContent = gameState.isMyTurn
+        ? `Ваш ответ: выберите ${gameState.table.attackCount} карт(ы) — побить или скинуть втёмную`
+        : `Отвечает ${activePlayer.name}…`;
+    } else if (gameState.phase === 'trick_result') {
+      const winnerSeat = gameState.seats[gameState.table.trickWinnerSeat];
+      statusBanner.textContent = `Взятку забирает ${winnerSeat.name}!`;
+    } else {
+      statusBanner.textContent = 'Партия завершена';
+    }
+
+    // Table Plays (shows who attacked, who beat face-up, and face-down hidden cards when someone discarded!)
+    tableCardsEl.innerHTML = '';
+    const plays = gameState.table.plays || [];
+    plays.forEach((play, idx) => {
+      const isNewest = animateThrow && idx === plays.length - 1;
+      const isWinning = play.seatIdx === gameState.table.currentWinningSeat;
+      const group = document.createElement('div');
+      group.className = `play-group${isWinning ? ' winning-play' : ''}`;
+
+      const modeTag =
+        play.mode === 'attack'
+          ? 'Ход'
+          : play.mode === 'beat'
+          ? 'Побил ✓'
+          : 'Скинул втёмную';
+      const label = document.createElement('div');
+      label.className = 'play-group-label';
+      label.textContent = `${play.playerName} • ${modeTag}`;
+      group.appendChild(label);
+
+      const cardsWrap = document.createElement('div');
+      cardsWrap.className = 'play-group-cards';
+
+      if (play.cards) {
+        // Face-up cards (attack, beat, or my own discard)
+        play.cards.forEach((c) => {
+          cardsWrap.appendChild(
+            createCardElement(c, {
+              trumpSuit: gameState.trumpSuit,
+              throwAnim: isNewest,
+            })
+          );
+        });
+      } else {
+        // Other player discarded -> strictly face-down, hidden!
+        for (let i = 0; i < play.count; i++) {
+          cardsWrap.appendChild(createCardBackElement({ throwAnim: isNewest }));
+        }
+      }
+
+      group.appendChild(cardsWrap);
+      tableCardsEl.appendChild(group);
+    });
+
+    // Trick outcome
+    if (gameState.phase === 'trick_result') {
+      const myTeamWon = gameState.table.trickWinnerTeam === gameState.myTeamIdx;
+      const ptsText = gameState.table.trickPoints !== null ? ` (+${gameState.table.trickPoints} очк.)` : '';
+      trickOutcomeEl.textContent = myTeamWon
+        ? `Ваша команда забирает взятку${ptsText}`
+        : `Взятку забрали соперники${ptsText}`;
+      trickOutcomeEl.className = `trick-outcome ${myTeamWon ? 'win' : 'lose'}`;
+    } else {
+      trickOutcomeEl.classList.add('hidden');
+    }
+
+    // Sounds & stats on phase change
+    if (lastPhase !== gameState.phase) {
+      if (gameState.phase === 'trick_result') {
+        if (gameState.table.trickWinnerTeam === gameState.myTeamIdx) playWinSound();
+      }
+      if (gameState.phase === 'round_over' || gameState.phase === 'match_over') {
+        const sum = gameState.lastRoundSummary;
+        if (sum && sum.winnerTeamIdx === gameState.myTeamIdx) playWinSound();
+        else if (sum && sum.winnerTeamIdx !== null) playLoseSound();
+      }
+      if (gameState.phase === 'match_over' && !matchStatsRecorded) {
+        matchStatsRecorded = true;
+        const iWonMatch = gameState.matchWinnerTeamIdx === gameState.myTeamIdx;
+        const ptsEarned = gameState.teams[gameState.myTeamIdx].totalMatchPoints || 0;
+        BuraAuth.recordMatchResult({
+          won: iWonMatch,
+          pointsEarned: ptsEarned,
+          buraCount: buraCountThisMatch,
+        }).then(() => refreshUserAndLeaderboard()).catch(() => {});
+      }
+      lastPhase = gameState.phase;
+    }
+
+    if (!gameState.isMyTurn) selectedCardIds = [];
+    renderHandAndActions(animateDeal);
+    renderSummaryModal();
+  }
+
+  function renderSummaryModal() {
+    const show = gameState.phase === 'round_over' || gameState.phase === 'match_over';
+    summaryModal.classList.toggle('hidden', !show);
+    if (!show || !gameState.lastRoundSummary) return;
+
+    const sum = gameState.lastRoundSummary;
+    const isMatchOver = gameState.phase === 'match_over';
+    const myTeamIdx = gameState.myTeamIdx;
+    const oppTeamIdx = 1 - myTeamIdx;
+
+    if (isMatchOver) {
+      summaryBadge.textContent = 'Матч завершён';
+      summaryTitle.textContent = gameState.matchWinnerTeamIdx === myTeamIdx ? '🏆 Победа в матче!' : 'Матч проигран';
+    } else {
+      summaryBadge.textContent = `Партия #${sum.roundNumber}`;
+      if (sum.winnerTeamIdx === null) summaryTitle.textContent = 'Ничья!';
+      else if (sum.winnerTeamIdx === myTeamIdx) summaryTitle.textContent = sum.reason === 'bura' ? '🔥 БУРА! Победа!' : '🎉 Победа в партии!';
+      else summaryTitle.textContent = sum.reason === 'bura' ? 'Соперники собрали Буру' : 'Поражение в партии';
+    }
+
+    summaryMessage.textContent = sum.message;
+    sumT0Name.textContent = gameState.teams[myTeamIdx].name;
+    sumT0Pts.textContent = sum.scores[myTeamIdx];
+    sumT1Name.textContent = gameState.teams[oppTeamIdx].name;
+    sumT1Pts.textContent = sum.scores[oppTeamIdx];
+
+    summaryHands.innerHTML = '';
+    for (const h of sum.hands || []) {
+      if (h.seatIdx === gameState.mySeatIdx || h.cards.length === 0) continue;
+      const row = document.createElement('div');
+      row.className = 'summary-hand-row';
+      row.innerHTML = `<span>Карты на руках у ${escapeHtml(h.name)}:</span>`;
+      const box = document.createElement('div');
+      box.className = 'summary-hand-cards';
+      for (const c of h.cards) {
+        box.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false }));
+      }
+      row.appendChild(box);
+      summaryHands.appendChild(row);
+    }
+
+    btnNextRound.classList.toggle('hidden', isMatchOver);
+    btnRematch.classList.toggle('hidden', !isMatchOver);
+    rematchStatus.classList.add('hidden');
+  }
+
+  function appendChatMessage(fromName, text, isMe) {
+    const msg = document.createElement('div');
+    msg.className = `chat-msg${isMe ? ' me' : ''}`;
+    msg.innerHTML = `<div class="chat-msg-author">${escapeHtml(fromName)}</div><div>${escapeHtml(text)}</div>`;
+    chatMessages.appendChild(msg);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  function sendChat(text) {
+    const clean = String(text || '').trim().slice(0, 120);
+    if (!clean) return;
+    if (netMode === 'host') {
+      const fromName = localGame.players[0].name;
+      appendChatMessage(fromName, clean, true);
+      for (const c of hostConns.values()) {
+        if (c.open) c.send({ type: 'chat', fromName, text: clean, senderSeat: 0 });
+      }
+    } else if (netMode === 'guest' && guestConn && guestConn.open) {
+      guestConn.send({ type: 'chat', text: clean });
+    }
+  }
+
+  function copyInviteLink() {
+    if (!currentRoomCode || currentRoomCode === 'БОТ') return;
+    const isWeb = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    const textToCopy = isWeb
+      ? `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`
+      : currentRoomCode;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(textToCopy).then(
+        () => showToast(isWeb ? `Ссылка скопирована! Код: ${currentRoomCode}` : `Код скопирован: ${currentRoomCode}`),
+        () => showToast(`Код комнаты: ${currentRoomCode}`)
+      );
+    } else {
+      showToast(`Код комнаты: ${currentRoomCode}`);
+    }
+  }
+
+  // --- Event Listeners ---
+  $('btn-play-bot').addEventListener('click', startBotGame);
+  $('btn-create-room').addEventListener('click', createFriendRoom);
+  $('btn-start-with-bots').addEventListener('click', startHostRoomWithBots);
+  $('btn-join-code').addEventListener('click', () => joinFriendRoom(joinCodeInput.value));
+  joinCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinFriendRoom(joinCodeInput.value); });
+
+  $('btn-leave-room').addEventListener('click', () => leaveToLobby());
+  $('btn-summary-lobby').addEventListener('click', () => leaveToLobby());
+  $('btn-copy-invite').addEventListener('click', copyInviteLink);
+  $('btn-waiting-copy').addEventListener('click', copyInviteLink);
+
+  btnAttack.addEventListener('click', () => {
+    if (selectedCardIds.length === 0) return;
+    dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] });
+    selectedCardIds = [];
+  });
+  btnBeat.addEventListener('click', () => {
+    if (selectedCardIds.length === 0) return;
+    dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' });
+    selectedCardIds = [];
+  });
+  btnDiscard.addEventListener('click', () => {
+    if (selectedCardIds.length === 0) return;
+    dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' });
+    selectedCardIds = [];
+  });
+  btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));
+  btnDeclareBura.addEventListener('click', () => dispatchMyAction({ type: 'declare_bura' }));
+  btnNextRound.addEventListener('click', () => dispatchMyAction({ type: 'next_round' }));
+  btnRematch.addEventListener('click', () => dispatchMyAction({ type: 'rematch' }));
+
+  chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChat(chatInput.value);
+    chatInput.value = '';
+  });
+  document.querySelectorAll('.emote-btn').forEach((btn) => {
+    btn.addEventListener('click', () => sendChat(btn.dataset.emote));
+  });
+
+  btnSound.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem('bura_sound', String(soundEnabled));
+    btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+    if (soundEnabled) playTone(520, 0.08);
+  });
+
+  // Leaderboard tabs
+  tabTopWins.addEventListener('click', () => {
+    leaderboardSort = 'wins';
+    tabTopWins.classList.add('active');
+    tabTopPoints.classList.remove('active');
+    refreshLeaderboard();
+  });
+  tabTopPoints.addEventListener('click', () => {
+    leaderboardSort = 'total_points';
+    tabTopPoints.classList.add('active');
+    tabTopWins.classList.remove('active');
+    refreshLeaderboard();
+  });
+
+  // Auth modal
+  btnOpenAuth.addEventListener('click', () => {
+    setAuthTab('login');
+    authModal.classList.remove('hidden');
+  });
+  $('btn-close-auth').addEventListener('click', () => authModal.classList.add('hidden'));
+  authModal.addEventListener('click', (e) => { if (e.target === authModal) authModal.classList.add('hidden'); });
+  tabAuthLogin.addEventListener('click', () => setAuthTab('login'));
+  tabAuthRegister.addEventListener('click', () => setAuthTab('register'));
+
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btnAuthSubmit.disabled = true;
+    try {
+      if (authMode === 'register') {
+        await BuraAuth.register({
+          username: authUsernameInput.value,
+          email: authEmailInput.value,
+          password: authPasswordInput.value,
+        });
+        showToast('Аккаунт создан! Добро пожаловать!');
+      } else {
+        await BuraAuth.login({
+          emailOrUsername: authEmailInput.value,
+          password: authPasswordInput.value,
+        });
+        showToast('Вы вошли в аккаунт!');
+      }
+      authModal.classList.add('hidden');
+      authForm.reset();
+      await refreshUserAndLeaderboard();
+    } catch (err) {
+      showToast(err?.message || 'Ошибка авторизации', true);
+    } finally {
+      btnAuthSubmit.disabled = false;
+    }
+  });
+
+  btnLogout.addEventListener('click', async () => {
+    await BuraAuth.logout();
+    showToast('Вы вышли из аккаунта');
+    await refreshUserAndLeaderboard();
+  });
+
+  // Rules modal
+  const openRules = () => rulesModal.classList.remove('hidden');
+  const closeRules = () => rulesModal.classList.add('hidden');
+  $('btn-rules-lobby').addEventListener('click', openRules);
+  $('btn-rules-game').addEventListener('click', openRules);
+  $('btn-close-rules').addEventListener('click', closeRules);
+  rulesModal.addEventListener('click', (e) => { if (e.target === rulesModal) closeRules(); });
+
+  // Initial load
+  refreshUserAndLeaderboard();
+
+  const roomFromUrl = new URLSearchParams(window.location.search).get('room');
+  if (roomFromUrl) {
+    joinCodeInput.value = roomFromUrl.toUpperCase();
+    setTimeout(() => joinFriendRoom(roomFromUrl), 250);
+  }
+})();
+
+</script>
+</body>
+</html>
