@@ -1,6 +1,7 @@
 (() => {
   const { BuraGame, chooseBotAction, findWinningPairing, canBeatSingle } = window.BuraCore;
   const { AziGame, chooseAziBotAction } = window.AziCore;
+  const { DurakGame, chooseDurakBotAction, canBeatDurak } = window.DurakCore;
   const { applyCardSprite, applyBackSprite, DECK_THEMES } = window.BuraDecks;
   const BuraAuth = window.BuraAuth;
 
@@ -95,8 +96,10 @@
 
   const chooseGameBura = $('choose-game-bura');
   const chooseGameAzi = $('choose-game-azi');
+  const chooseGameDurak = $('choose-game-durak');
   const buraSettingsBox = $('bura-settings-box');
   const aziSettingsBox = $('azi-settings-box');
+  const multiDeckInfo = $('multi-deck-info');
   const showScoreGroup = $('show-score-group');
 
   const playerNameInput = $('player-name');
@@ -111,10 +114,12 @@
   const dbModeBadge = $('db-mode-badge');
   const miniTabBura = $('mini-tab-bura');
   const miniTabAzi = $('mini-tab-azi');
+  const miniTabDurak = $('mini-tab-durak');
   const miniLeaderboardList = $('mini-leaderboard-list');
 
   const ratingGameBura = $('rating-game-bura');
   const ratingGameAzi = $('rating-game-azi');
+  const ratingGameDurak = $('rating-game-durak');
   const buraSortBar = $('bura-sort-bar');
   const fullLeaderboardList = $('full-leaderboard-list');
 
@@ -175,6 +180,8 @@
   const btnDiscard = $('btn-discard');
   const btnDeclare31 = $('btn-declare-31');
   const btnDeclareBura = $('btn-declare-bura');
+  const btnDurakBito = $('btn-durak-bito');
+  const btnDurakTake = $('btn-durak-take');
   const btnAziCall = $('btn-azi-call');
   const aziRaiseBox = $('azi-raise-box');
   const aziRaiseInput = $('azi-raise-input');
@@ -364,7 +371,14 @@
       return {
         gameType: 'azi',
         playerCount: Number(aziPlayersSelect.value) || 3,
-        targetWins: Number(targetWinsSelect.value) || 3,
+        deckTheme: selectedDeckTheme,
+        turnTimeoutSec,
+      };
+    }
+    if (gType === 'durak') {
+      return {
+        gameType: 'durak',
+        playerCount: Number(aziPlayersSelect.value) || 2,
         deckTheme: selectedDeckTheme,
         turnTimeoutSec,
       };
@@ -455,6 +469,15 @@
             if (localGame.phase === 'trick_result') scheduleTrickAdvance();
           }
         }
+      } else if (activeGameType === 'durak') {
+        const dec = chooseDurakBotAction(localGame, seatIdx);
+        if (dec) {
+          if (dec.action === 'durak_attack') localGame.attackCard(seatIdx, dec.cardId);
+          else if (dec.action === 'durak_defend') localGame.defendCard(seatIdx, dec.cardId, dec.targetIdx);
+          else if (dec.action === 'durak_bito') localGame.bito(seatIdx);
+          else if (dec.action === 'durak_take') localGame.takeCards(seatIdx);
+          if (localGame.phase === 'bout_end') scheduleTrickAdvance();
+        }
       } else {
         const hand = localGame.players[seatIdx]?.hand || [];
         if (localGame.phase === 'attack' && hand.length > 0) {
@@ -510,6 +533,17 @@
           </div>
           <div class="lb-score">🔥 ${p.azi_wins || 0} побед</div>
         `;
+      } else if (gameType === 'durak') {
+        row.innerHTML = `
+          <div class="lb-left">
+            <span class="lb-rank ${rankClass}">${idx + 1}</span>
+            <div>
+              <div class="lb-name">${escapeHtml(p.username)}</div>
+              <div class="lb-sub">В дураках: ${p.durak_losses || 0} • Игр: ${p.durak_games || 0}</div>
+            </div>
+          </div>
+          <div class="lb-score">🤡 ${p.durak_wins || 0} побед</div>
+        `;
       } else {
         const primary = sortBy === 'wins' ? `🏆 ${p.wins} побед` : sortBy === 'total_points' ? `⭐ ${p.total_points} очк.` : `⚡ ${p.rating} рейт.`;
         row.innerHTML = `
@@ -529,7 +563,11 @@
 
   async function refreshMiniLeaderboard() {
     try {
-      const list = miniRatingGame === 'azi' ? await BuraAuth.getAziLeaderboard(10) : await BuraAuth.getBuraLeaderboard('rating', 10);
+      const list = miniRatingGame === 'azi'
+        ? await BuraAuth.getAziLeaderboard(10)
+        : miniRatingGame === 'durak'
+        ? await BuraAuth.getDurakLeaderboard(10)
+        : await BuraAuth.getBuraLeaderboard('rating', 10);
       renderLeaderboardItems(miniLeaderboardList, list, miniRatingGame, 'rating');
     } catch (err) { miniLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`; }
   }
@@ -537,7 +575,11 @@
   async function refreshFullLeaderboard() {
     buraSortBar.classList.toggle('hidden', fullRatingGame !== 'bura');
     try {
-      const list = fullRatingGame === 'azi' ? await BuraAuth.getAziLeaderboard(30) : await BuraAuth.getBuraLeaderboard(buraRatingSort, 30);
+      const list = fullRatingGame === 'azi'
+        ? await BuraAuth.getAziLeaderboard(30)
+        : fullRatingGame === 'durak'
+        ? await BuraAuth.getDurakLeaderboard(30)
+        : await BuraAuth.getBuraLeaderboard(buraRatingSort, 30);
       renderLeaderboardItems(fullLeaderboardList, list, fullRatingGame, buraRatingSort);
     } catch (err) { fullLeaderboardList.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`; }
   }
@@ -642,7 +684,7 @@
         b.className = `dm-bubble${isMe ? ' me' : ''}`;
         let html = `<div>${escapeHtml(m.content)}</div>`;
         if (m.invite_code) {
-          const gLabel = m.invite_game === 'azi' ? '🔥 Ази' : '🃏 Бура';
+          const gLabel = m.invite_game === 'azi' ? '🔥 Ази' : m.invite_game === 'durak' ? '🤡 Дурак' : '🃏 Бура';
           html += `<div class="dm-invite-card"><span>${gLabel} • Код: <strong>${escapeHtml(m.invite_code)}</strong></span><button class="btn btn-gold btn-xs btn-join-invite" type="button">Войти</button></div>`;
         }
         b.innerHTML = html;
@@ -661,7 +703,7 @@
     if (!activeFriend) return;
     const code = createFriendRoom(gameType);
     if (!code) return;
-    const label = gameType === 'azi' ? 'Ази (27 карт)' : 'Буру';
+    const label = gameType === 'azi' ? 'Ази (27 карт)' : gameType === 'durak' ? 'Подкидной Дурак' : 'Буру';
     try {
       await BuraAuth.sendDirectMessage(activeFriend.id, `Погнали в ${label}! Заходи в комнату ${code}`, { inviteCode: code, inviteGame: gameType });
       showToast(`Приглашение отправлено другу ${activeFriend.username}!`);
@@ -733,8 +775,14 @@
     if (trickTimer) clearTimeout(trickTimer);
     trickTimer = setTimeout(() => {
       trickTimer = null;
-      if (!localGame || localGame.phase !== 'trick_result') return;
-      localGame.advanceAfterTrick();
+      if (!localGame) return;
+      if (activeGameType === 'durak') {
+        if (localGame.phase !== 'bout_end') return;
+        localGame.advanceAfterBout();
+      } else {
+        if (localGame.phase !== 'trick_result') return;
+        localGame.advanceAfterTrick();
+      }
       syncAuthoritativeState();
       maybeScheduleBotTurn();
     }, TRICK_PAUSE_MS);
@@ -767,11 +815,19 @@
             localGame.playCard(seatIdx, dec.cardId);
             if (localGame.phase === 'trick_result') scheduleTrickAdvance();
           }
+        } else if (activeGameType === 'durak') {
+          const dec = chooseDurakBotAction(localGame, seatIdx);
+          if (!dec) return;
+          if (dec.action === 'durak_attack') localGame.attackCard(seatIdx, dec.cardId);
+          else if (dec.action === 'durak_defend') localGame.defendCard(seatIdx, dec.cardId, dec.targetIdx);
+          else if (dec.action === 'durak_bito') localGame.bito(seatIdx);
+          else if (dec.action === 'durak_take') localGame.takeCards(seatIdx);
+          if (localGame.phase === 'bout_end') scheduleTrickAdvance();
         } else {
           const dec = chooseBotAction(localGame, seatIdx);
           if (!dec) return;
           if (dec.action === 'declare_bura') localGame.declareBura(seatIdx);
-          else if (dec.action === 'declare_31') localGame.declareThirtyOne(seatIdx);
+          else if (dec.action === 'declare_win_60') localGame.declareWinOver60(seatIdx);
           else if (dec.action === 'attack') localGame.attack(seatIdx, dec.cardIds);
           else if (dec.action === 'defend') {
             localGame.defend(seatIdx, dec.cardIds, dec.mode);
@@ -810,6 +866,36 @@
             handleRematch(seatIdx);
             break;
         }
+      } else if (activeGameType === 'durak') {
+        switch (msg.type) {
+          case 'durak_attack':
+            localGame.attackCard(seatIdx, msg.cardId);
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+            break;
+          case 'durak_defend':
+            localGame.defendCard(seatIdx, msg.cardId, msg.targetIdx ?? null);
+            syncAuthoritativeState();
+            if (localGame.phase === 'bout_end') scheduleTrickAdvance();
+            else maybeScheduleBotTurn();
+            break;
+          case 'durak_bito':
+            localGame.bito(seatIdx);
+            syncAuthoritativeState();
+            scheduleTrickAdvance();
+            break;
+          case 'durak_take':
+            localGame.takeCards(seatIdx);
+            syncAuthoritativeState();
+            scheduleTrickAdvance();
+            break;
+          case 'next_round':
+            if (localGame.phase !== 'round_over') return;
+            localGame.nextRound();
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+            break;
+        }
       } else {
         switch (msg.type) {
           case 'attack':
@@ -829,7 +915,7 @@
             syncAuthoritativeState();
             break;
           case 'declare_31':
-            localGame.declareThirtyOne(seatIdx);
+            localGame.declareWinOver60(seatIdx);
             syncAuthoritativeState();
             break;
           case 'next_round':
@@ -896,7 +982,11 @@
     currentRoomCode = 'БОТ';
     chatMessages.innerHTML = '';
 
-    localGame = activeGameType === 'azi' ? new AziGame(opts) : new BuraGame(opts);
+    localGame = activeGameType === 'azi'
+      ? new AziGame(opts)
+      : activeGameType === 'durak'
+      ? new DurakGame(opts)
+      : new BuraGame(opts);
     localGame.setPlayer(0, { id: 'me', name: getPlayerName(), isBot: false });
     const botNames = ['Бот Азамат', 'Бот Мастер', 'Бот Тимур', 'Бот Арман', 'Бот Дамир'];
     for (let i = 1; i < localGame.playerCount; i++) {
@@ -918,7 +1008,11 @@
     currentRoomCode = generateRoomCode();
     chatMessages.innerHTML = '';
 
-    localGame = activeGameType === 'azi' ? new AziGame(opts) : new BuraGame(opts);
+    localGame = activeGameType === 'azi'
+      ? new AziGame(opts)
+      : activeGameType === 'durak'
+      ? new DurakGame(opts)
+      : new BuraGame(opts);
     const totalSeats = localGame.playerCount;
     lobbySeats = [];
     for (let i = 0; i < totalSeats; i++) {
@@ -935,6 +1029,8 @@
 
     waitingTitle.textContent = activeGameType === 'azi'
       ? `Комната АЗИ (${totalSeats} чел.) — ждём друзей`
+      : activeGameType === 'durak'
+      ? `Комната ДУРАК (${totalSeats} чел.) — ждём друзей`
       : (opts.mode === '2v2' ? 'Комната БУРА 2×2 — ждём друзей' : opts.mode === 'ffa4' ? 'Комната БУРА (4 сам за себя)' : 'Комната БУРА 1×1');
     waitingSubtitle.textContent = 'Отправьте код или ссылку друзьям:';
     btnStartWithBots.classList.toggle('hidden', totalSeats <= 2);
@@ -1065,7 +1161,7 @@
           renderWaitingRoster();
         } else if (data.type === 'game_state') {
           gameState = data.state;
-          activeGameType = gameState.gameType === 'azi' ? 'azi' : 'bura';
+          activeGameType = gameState.gameType || 'bura';
           renderGame();
         } else if (data.type === 'meme_broadcast') {
           showMemeOverlay(data.meme, `😈 ${data.fromName} передаёт привет!`);
@@ -1191,9 +1287,21 @@
         if (!elUnder) return;
 
         const isAzi = gameState.gameType === 'azi';
-        if (isAzi || gameState.phase === 'attack') {
+        const isDurak = gameState.gameType === 'durak';
+        if (isAzi || (isDurak && gameState.phase === 'attack') || (!isDurak && gameState.phase === 'attack')) {
           if (elUnder.closest('#center-drop-zone')) {
             centerDropZone.classList.add('drop-table-active');
+          }
+        } else if (isDurak && gameState.phase === 'defend') {
+          const slot = elUnder.closest('.table-card-slot[data-durak-idx]');
+          if (slot) {
+            const targetIdx = Number(slot.dataset.durakIdx);
+            const pair = gameState.table.pairs[targetIdx];
+            if (pair && !pair.def) {
+              const beats = canBeatDurak(card, pair.atk, gameState.trumpSuit);
+              slot.classList.add(beats ? 'drop-target-valid' : 'drop-target-invalid');
+              hoveredSlot = { slot, targetIdx, beats };
+            }
           }
         } else if (gameState.phase === 'defend') {
           const disc = elUnder.closest('#discard-drop-zone');
@@ -1232,10 +1340,28 @@
 
         const elUnder = document.elementFromPoint(ev.clientX, ev.clientY);
         const isAzi = gameState.gameType === 'azi';
+        const isDurak = gameState.gameType === 'durak';
 
         if (isAzi && gameState.phase === 'play') {
           if (elUnder && elUnder.closest('#center-drop-zone')) {
             dispatchMyAction({ type: 'azi_play', cardId: card.id });
+          }
+          return;
+        }
+
+        if (isDurak && gameState.phase === 'attack') {
+          if (elUnder && elUnder.closest('#center-drop-zone')) {
+            dispatchMyAction({ type: 'durak_attack', cardId: card.id });
+          }
+          return;
+        }
+
+        if (isDurak && gameState.phase === 'defend') {
+          if (hoveredSlot && hoveredSlot.beats) {
+            playSlamSound();
+            dispatchMyAction({ type: 'durak_defend', cardId: card.id, targetIdx: hoveredSlot.targetIdx });
+          } else if (elUnder && elUnder.closest('#center-drop-zone')) {
+            dispatchMyAction({ type: 'durak_defend', cardId: card.id });
           }
           return;
         }
@@ -1350,6 +1476,8 @@
     btnDiscard.classList.toggle('hidden', !isDefend);
     btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
     btnDeclareBura.classList.toggle('hidden', !gameState.me.canDeclareBura);
+    btnDurakBito.classList.add('hidden');
+    btnDurakTake.classList.add('hidden');
     btnAziCall.classList.add('hidden');
     aziRaiseBox.classList.add('hidden');
     btnAziFold.classList.add('hidden');
@@ -1399,6 +1527,8 @@
     btnDiscard.classList.add('hidden');
     btnDeclare31.classList.add('hidden');
     btnDeclareBura.classList.add('hidden');
+    btnDurakBito.classList.add('hidden');
+    btnDurakTake.classList.add('hidden');
 
     const isBidding = gameState.phase === 'bidding' && gameState.isMyTurn && !gameState.me.spectating;
     btnAziCall.classList.toggle('hidden', !isBidding);
@@ -1420,7 +1550,43 @@
     }
   }
 
-  function renderOpponentsRing(isAzi, isBura2v2, isBuraFfa, animateDeal) {
+  function renderDurakHandAndActions(animateDeal = false) {
+    const hand = gameState.me.hand || [];
+    const legalSet = new Set(gameState.me.legalCardIds || []);
+    const canPlay = gameState.isMyTurn && (gameState.phase === 'attack' || gameState.phase === 'defend');
+
+    discardDropZone.classList.add('hidden');
+    myHandEl.innerHTML = '';
+    hand.forEach((card, i) => {
+      const isLegal = !canPlay || legalSet.has(card.id);
+      myHandEl.appendChild(createCardElement(card, {
+        trumpSuit: gameState.trumpSuit,
+        selectable: canPlay,
+        draggable: canPlay && isLegal,
+        illegal: canPlay && !isLegal,
+        showPoints: false,
+        dealDelayMs: animateDeal ? i * 75 : null,
+        onClick: (c) => {
+          if (gameState.phase === 'attack') dispatchMyAction({ type: 'durak_attack', cardId: c.id });
+          else if (gameState.phase === 'defend') dispatchMyAction({ type: 'durak_defend', cardId: c.id });
+        },
+      }));
+    });
+
+    btnAttack.classList.add('hidden');
+    btnBeat.classList.add('hidden');
+    btnDiscard.classList.add('hidden');
+    btnDeclare31.classList.add('hidden');
+    btnDeclareBura.classList.add('hidden');
+    btnAziCall.classList.add('hidden');
+    aziRaiseBox.classList.add('hidden');
+    btnAziFold.classList.add('hidden');
+
+    btnDurakBito.classList.toggle('hidden', !gameState.me.canBito);
+    btnDurakTake.classList.toggle('hidden', !gameState.me.canTake);
+  }
+
+  function renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal) {
     opponentsRing.innerHTML = '';
     const seats = gameState.seats;
     const n = seats.length;
@@ -1428,12 +1594,16 @@
     for (let offset = 1; offset < n; offset++) {
       const seat = seats[(gameState.mySeatIdx + offset) % n];
       const box = document.createElement('div');
-      box.className = `opp-seat-card${seat.isTurn ? ' active-turn' : ''}${seat.folded ? ' folded-seat' : ''}`;
+      box.className = `opp-seat-card${seat.isTurn ? ' active-turn' : ''}${seat.folded || seat.out ? ' folded-seat' : ''}`;
 
       let badgeHtml = '';
       if (isBura2v2) {
         const isPartner = seat.teamIdx === gameState.myTeamIdx;
         badgeHtml = `<span class="team-badge ${isPartner ? 'team-a' : 'team-b'}">${isPartner ? 'Напарник' : 'Ком. Б'}</span>`;
+      } else if (isDurak) {
+        if (seat.out) badgeHtml = '<span class="team-badge team-a">✓ Вышел</span>';
+        else if (seat.isAttacker) badgeHtml = '<span class="team-badge team-a">⚔ Ходит</span>';
+        else if (seat.isDefender) badgeHtml = '<span class="team-badge team-b">🛡 Отбой</span>';
       } else if (isAzi) {
         if (seat.isDealer) badgeHtml += '<span class="team-badge team-a">🎩 Дилер</span>';
         if (seat.spectating) badgeHtml += '<span class="team-badge spectator-badge">👁 Смотрит</span>';
@@ -1443,6 +1613,8 @@
       let statsHtml = '';
       if (isAzi) {
         statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • 💥${seat.totalHitsTaken} уд.`;
+      } else if (isDurak) {
+        statsHtml = `Карт: <strong>${seat.handCount}</strong> • 🏆${seat.wins}`;
       } else if (isBuraFfa) {
         const tm = gameState.teams[seat.teamIdx];
         statsHtml = `🏆${tm.wins} • Взяток: ${tm.tricksCount}`;
@@ -1475,6 +1647,25 @@
   function renderGameTableCards(animateThrow) {
     tableCardsEl.innerHTML = '';
     const isAzi = gameState.gameType === 'azi';
+    const isDurak = gameState.gameType === 'durak';
+
+    if (isDurak) {
+      const isMyDefend = gameState.phase === 'defend' && gameState.isMyTurn;
+      (gameState.table.pairs || []).forEach((pair, idx) => {
+        const isNewest = animateThrow && idx === gameState.table.pairs.length - 1;
+        const slot = document.createElement('div');
+        slot.className = 'table-card-slot durak-pair-slot';
+        if (isMyDefend && !pair.def) slot.dataset.durakIdx = String(idx);
+        slot.appendChild(createCardElement(pair.atk, { trumpSuit: gameState.trumpSuit, showPoints: false, throwAnim: isNewest && !pair.def }));
+        if (pair.def) {
+          const defEl = createCardElement(pair.def, { trumpSuit: gameState.trumpSuit, showPoints: false });
+          defEl.classList.add('stacked-beat-card');
+          slot.appendChild(defEl);
+        }
+        tableCardsEl.appendChild(slot);
+      });
+      return;
+    }
 
     if (isAzi) {
       (gameState.table.plays || []).forEach((p, idx) => {
@@ -1536,16 +1727,17 @@
     showScreen('game');
 
     const isAzi = gameState.gameType === 'azi';
-    const isBura2v2 = !isAzi && gameState.options.mode === '2v2';
-    const isBuraFfa = !isAzi && gameState.options.mode === 'ffa4';
+    const isDurak = gameState.gameType === 'durak';
+    const isBura2v2 = !isAzi && !isDurak && gameState.options.mode === '2v2';
+    const isBuraFfa = !isAzi && !isDurak && gameState.options.mode === 'ffa4';
 
     const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
-    if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : gameState.options.handSize); }
+    if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : isDurak ? 5 : gameState.options.handSize); }
     const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
     if (animateThrow) { lastPlaySeq = gameState.table.lastPlaySeq; playThrowSound(); }
 
     // Trigger BURA MEME (IMG_3555.PNG) for EVERYONE when someone drops Bura!
-    if (!isAzi && gameState.buraEventSeq > lastBuraEventSeq) {
+    if (!isAzi && !isDurak && gameState.buraEventSeq > lastBuraEventSeq) {
       lastBuraEventSeq = gameState.buraEventSeq;
       showMemeOverlay('bura', `🔥 ${gameState.buraEventBy || 'Игрок'} КИНУЛ БУРУ!`);
     }
@@ -1555,12 +1747,14 @@
     const deckName = DECK_THEMES[currentDeckTheme()]?.name || 'Классика';
     const modeLabel = isAzi
       ? `АЗИ • ${gameState.options.playerCount} чел.`
+      : isDurak
+      ? `ДУРАК • ${gameState.options.playerCount} чел.`
       : `БУРА ${isBura2v2 ? '2×2' : isBuraFfa ? '4 сам за себя' : '1×1'} • ${gameState.options.handSize} карт`;
     modePill.textContent = `${modeLabel} • ${deckName} • ⏱${gameState.options.turnTimeoutSec || 20}с`;
 
     waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
     chatPanel.classList.toggle('hidden', netMode === 'bot');
-    buraScoreboard.classList.toggle('hidden', isAzi || isBuraFfa);
+    buraScoreboard.classList.toggle('hidden', isAzi || isDurak || isBuraFfa);
     aziScoreboard.classList.toggle('hidden', !isAzi);
 
     deckBackEl.className = 'card-back deck-back';
@@ -1582,7 +1776,7 @@
     if (isAzi) {
       aziPotDisplay.textContent = gameState.currentHits;
       aziTargetDisplay.textContent = `• Раунд #${gameState.roundNumber}${gameState.isAziReplay ? ' (🔥 AZI)' : ''}`;
-    } else if (!isBuraFfa) {
+    } else if (!isDurak && !isBuraFfa) {
       const myTeam = gameState.teams[gameState.myTeamIdx];
       const oppTeam = gameState.teams[1 - gameState.myTeamIdx];
       scoreTeam0Name.textContent = myTeam.name;
@@ -1592,7 +1786,7 @@
       scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
     }
 
-    renderOpponentsRing(isAzi, isBura2v2, isBuraFfa, animateDeal);
+    renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal);
 
     myNameEl.textContent = gameState.me.name;
     myTeamBadge.classList.toggle('hidden', !isBura2v2);
@@ -1600,6 +1794,9 @@
     if (isAzi) {
       const specTxt = gameState.me.spectating ? ' • 👁 Вы смотрите AZI' : '';
       myStatsLine.innerHTML = `Взяток: <strong>${gameState.me.tricksWon}/2</strong> • 🏆${gameState.me.wins} • 💥Получено: <strong>${gameState.me.totalHitsTaken} уд.</strong>${specTxt}`;
+    } else if (isDurak) {
+      const roleTxt = gameState.me.out ? '✓ Вы вышли!' : gameState.attackerIdx === gameState.mySeatIdx ? '⚔ Вы атакуете' : gameState.defenderIdx === gameState.mySeatIdx ? '🛡 Вы отбиваетесь' : 'Ожидание';
+      myStatsLine.innerHTML = `${roleTxt} • Побед: <strong>${gameState.me.wins}</strong> • Отбой: <strong>${gameState.discardCount}</strong>`;
     } else {
       const myTeam = gameState.teams[gameState.myTeamIdx];
       myStatsLine.innerHTML = `Побед: <strong>${myTeam.wins}/${gameState.options.targetWins}</strong> • Взяток: <strong>${myTeam.tricksCount}</strong> • Очки: <strong>${gameState.me.score !== null ? gameState.me.score : 'скрыто'}</strong>`;
@@ -1616,7 +1813,18 @@
 
     const activePlayer = gameState.seats[gameState.turnSeatIdx];
     statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
-    if (isAzi) {
+    if (isDurak) {
+      if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
+      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол или кликните' : 'Подкиньте карту такого же номинала или нажмите «✓ Бито»') : `Ходит ${activePlayer.name}…`;
+      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»' : `Отбивается ${activePlayer.name}…`;
+      else if (gameState.phase === 'bout_end') statusBanner.textContent = gameState.table.outcomeText || 'Заход завершён';
+      else statusBanner.textContent = 'Игра завершена';
+
+      if (gameState.phase === 'bout_end') {
+        trickOutcomeEl.textContent = gameState.table.outcomeText;
+        trickOutcomeEl.className = `trick-outcome ${gameState.table.defenderTook ? 'lose' : 'win'}`;
+      } else trickOutcomeEl.classList.add('hidden');
+    } else if (isAzi) {
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
       else if (gameState.me.spectating) statusBanner.textContent = '👁 Переигровка AZI — у вас 0 взяток, вы наблюдаете за раздачей!';
       else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? `Торги (сейчас ${gameState.currentHits} уд.): Играю, Поднять (5–200) или Сбросить` : `Торги: думает ${activePlayer.name}…`;
@@ -1655,14 +1863,21 @@
       if (gameState.phase === 'round_over' || gameState.phase === 'match_over') {
         winMemeSentForRound = false;
         const sum = gameState.lastRoundSummary;
-        const wonRound = isAzi ? sum?.winnerSeatIdx === gameState.mySeatIdx : sum?.winnerTeamIdx === gameState.myTeamIdx;
+        const wonRound = isDurak
+          ? sum?.durakSeatIdx !== gameState.mySeatIdx
+          : isAzi
+          ? sum?.winnerSeatIdx === gameState.mySeatIdx
+          : sum?.winnerTeamIdx === gameState.myTeamIdx;
         if (wonRound) playWinSound();
-        else if (sum && (isAzi ? sum.winnerSeatIdx !== null : sum.winnerTeamIdx !== null)) playLoseSound();
+        else if (sum && (isDurak ? sum.durakSeatIdx === gameState.mySeatIdx : isAzi ? sum.winnerSeatIdx !== null : sum.winnerTeamIdx !== null)) playLoseSound();
 
-        // In endless Azi, record each completed non-AZI round to Supabase leaderboard!
         if (isAzi && sum && !sum.isAziTie && gameState.roundNumber > lastAziRecordedRound && !gameState.me.spectating) {
           lastAziRecordedRound = gameState.roundNumber;
           BuraAuth.recordAziResult({ won: wonRound }).then(() => refreshUserAndLeaderboards()).catch(() => {});
+        }
+        if (isDurak && sum && gameState.roundNumber > lastAziRecordedRound) {
+          lastAziRecordedRound = gameState.roundNumber;
+          BuraAuth.recordDurakResult({ won: wonRound }).then(() => refreshUserAndLeaderboards()).catch(() => {});
         }
       }
       if (gameState.phase === 'match_over' && !matchStatsRecorded) {
@@ -1680,6 +1895,7 @@
 
     if (!gameState.isMyTurn) { selectedCardIds = []; dragBeatMap.clear(); }
     if (isAzi) renderAziHandAndActions(animateDeal);
+    else if (isDurak) renderDurakHandAndActions(animateDeal);
     else renderBuraHandAndActions(animateDeal);
     renderSummaryModal();
   }
@@ -1691,13 +1907,26 @@
 
     const sum = gameState.lastRoundSummary;
     const isAzi = gameState.gameType === 'azi';
+    const isDurak = gameState.gameType === 'durak';
     const isMatchOver = gameState.phase === 'match_over';
 
     summaryScores.innerHTML = '';
     summaryHands.innerHTML = '';
     let iWonThis = false;
 
-    if (isAzi) {
+    if (isDurak) {
+      iWonThis = sum.durakSeatIdx !== gameState.mySeatIdx;
+      summaryBadge.textContent = `Дурак • Партия #${sum.roundNumber}`;
+      summaryTitle.textContent = sum.durakSeatIdx === gameState.mySeatIdx ? '🤡 Вы остались в Дураках!' : '🏆 Вы выиграли в Дурака!';
+      summaryMessage.textContent = sum.message;
+      for (const st of sum.standings || []) {
+        const box = document.createElement('div');
+        box.className = 'summary-score-box';
+        box.innerHTML = `<span>${escapeHtml(st.name)}</span><strong>${st.isDurak ? '🤡 Дурак' : '🏆 Вышел'}</strong><small>Побед: ${st.wins}</small>`;
+        summaryScores.appendChild(box);
+      }
+      btnNextRound.textContent = '▶ Новая партия';
+    } else if (isAzi) {
       iWonThis = sum.winnerSeatIdx === gameState.mySeatIdx;
       summaryBadge.textContent = sum.isAziTie ? '🔥 AZI — ПЕРЕИГРОВКА!' : `Раунд #${sum.roundNumber} завершён`;
       summaryTitle.textContent = sum.isAziTie
@@ -1795,16 +2024,21 @@
   navFriends.addEventListener('click', () => switchLobbyTab('friends'));
   navRatings.addEventListener('click', () => switchLobbyTab('ratings'));
 
-  chooseGameBura.addEventListener('click', () => {
-    selectedGameType = 'bura';
-    chooseGameBura.classList.add('active'); chooseGameAzi.classList.remove('active');
-    buraSettingsBox.classList.remove('hidden'); aziSettingsBox.classList.add('hidden'); showScoreGroup.classList.remove('hidden');
-  });
-  chooseGameAzi.addEventListener('click', () => {
-    selectedGameType = 'azi';
-    chooseGameAzi.classList.add('active'); chooseGameBura.classList.remove('active');
-    buraSettingsBox.classList.add('hidden'); aziSettingsBox.classList.remove('hidden'); showScoreGroup.classList.add('hidden');
-  });
+  function selectGameTypeUI(gType) {
+    selectedGameType = gType;
+    chooseGameBura.classList.toggle('active', gType === 'bura');
+    chooseGameAzi.classList.toggle('active', gType === 'azi');
+    chooseGameDurak.classList.toggle('active', gType === 'durak');
+    buraSettingsBox.classList.toggle('hidden', gType !== 'bura');
+    aziSettingsBox.classList.toggle('hidden', gType === 'bura');
+    showScoreGroup.classList.toggle('hidden', gType !== 'bura');
+    if (multiDeckInfo) {
+      multiDeckInfo.value = gType === 'durak' ? '36 карт (Подкидной, по 6 карт)' : '27 карт (3 масти: ♥ ♦ ♠)';
+    }
+  }
+  chooseGameBura.addEventListener('click', () => selectGameTypeUI('bura'));
+  chooseGameAzi.addEventListener('click', () => selectGameTypeUI('azi'));
+  chooseGameDurak.addEventListener('click', () => selectGameTypeUI('durak'));
 
   document.querySelectorAll('.deck-option').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1831,6 +2065,8 @@
   btnDiscard.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' }); selectedCardIds = []; } });
   btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));
   btnDeclareBura.addEventListener('click', () => dispatchMyAction({ type: 'declare_bura' }));
+  btnDurakBito.addEventListener('click', () => dispatchMyAction({ type: 'durak_bito' }));
+  btnDurakTake.addEventListener('click', () => dispatchMyAction({ type: 'durak_take' }));
   btnAziCall.addEventListener('click', () => dispatchMyAction({ type: 'azi_bid', bidAction: 'call' }));
   btnAziRaise.addEventListener('click', () => {
     const val = Math.min(200, Math.max(5, Number(aziRaiseInput.value) || 10));
@@ -1886,12 +2122,29 @@
 
   $('btn-dm-invite-bura').addEventListener('click', () => inviteFriendToGame('bura'));
   $('btn-dm-invite-azi').addEventListener('click', () => inviteFriendToGame('azi'));
+  $('btn-dm-invite-durak').addEventListener('click', () => inviteFriendToGame('durak'));
 
-  miniTabBura.addEventListener('click', () => { miniRatingGame = 'bura'; miniTabBura.classList.add('active'); miniTabAzi.classList.remove('active'); refreshMiniLeaderboard(); });
-  miniTabAzi.addEventListener('click', () => { miniRatingGame = 'azi'; miniTabAzi.classList.add('active'); miniTabBura.classList.remove('active'); refreshMiniLeaderboard(); });
+  const setMiniTab = (g) => {
+    miniRatingGame = g;
+    miniTabBura.classList.toggle('active', g === 'bura');
+    miniTabAzi.classList.toggle('active', g === 'azi');
+    miniTabDurak.classList.toggle('active', g === 'durak');
+    refreshMiniLeaderboard();
+  };
+  miniTabBura.addEventListener('click', () => setMiniTab('bura'));
+  miniTabAzi.addEventListener('click', () => setMiniTab('azi'));
+  miniTabDurak.addEventListener('click', () => setMiniTab('durak'));
 
-  ratingGameBura.addEventListener('click', () => { fullRatingGame = 'bura'; ratingGameBura.classList.add('active'); ratingGameAzi.classList.remove('active'); refreshFullLeaderboard(); });
-  ratingGameAzi.addEventListener('click', () => { fullRatingGame = 'azi'; ratingGameAzi.classList.add('active'); ratingGameBura.classList.remove('active'); refreshFullLeaderboard(); });
+  const setFullTab = (g) => {
+    fullRatingGame = g;
+    ratingGameBura.classList.toggle('active', g === 'bura');
+    ratingGameAzi.classList.toggle('active', g === 'azi');
+    ratingGameDurak.classList.toggle('active', g === 'durak');
+    refreshFullLeaderboard();
+  };
+  ratingGameBura.addEventListener('click', () => setFullTab('bura'));
+  ratingGameAzi.addEventListener('click', () => setFullTab('azi'));
+  ratingGameDurak.addEventListener('click', () => setFullTab('durak'));
 
   document.querySelectorAll('.sort-pill').forEach((btn) => {
     btn.addEventListener('click', () => {

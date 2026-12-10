@@ -383,33 +383,20 @@
       this.finishRound(teamIdx, 'bura', `${this.players[seatIdx].name} объявил БУРУ (все карты одной масти)!`);
     }
 
-    declareThirtyOne(seatIdx) {
+    declareWinOver60(seatIdx) {
       if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
-        throw new Error('Заявить 31 можно только на своём ходе');
+        throw new Error('Завершить игру можно только на своём ходе');
       }
       const teamIdx = this.players[seatIdx].teamIdx;
       const score = cardsPoints(this.teams[teamIdx].tricks);
-      if (score >= 31) {
-        this.finishRound(
-          teamIdx,
-          'thirty_one_win',
-          `${this.players[seatIdx].name} заявил «31» — набрано ${score} очков!`
-        );
-      } else {
-        // Pick best opposing team/player
-        let bestOpp = (teamIdx + 1) % this.teamCount;
-        let bestOppPts = -1;
-        for (let t = 0; t < this.teamCount; t++) {
-          if (t === teamIdx) continue;
-          const pts = cardsPoints(this.teams[t].tricks);
-          if (pts > bestOppPts) { bestOppPts = pts; bestOpp = t; }
-        }
-        this.finishRound(
-          bestOpp,
-          'thirty_one_fail',
-          `${this.players[seatIdx].name} заявил «31», но было только ${score} очков — победа уходит ${this.teams[bestOpp].name}!`
-        );
+      if (score <= 60) {
+        throw new Error(`Для досрочного завершения нужно больше 60 очков (сейчас ${score})`);
       }
+      this.finishRound(
+        teamIdx,
+        'over_60_win',
+        `${this.players[seatIdx].name} завершил партию досрочно — набрано ${score} очков (> 60)!`
+      );
     }
 
     finishRound(winnerTeamIdx, reason, message) {
@@ -510,7 +497,7 @@
           canDeclareThirtyOne:
             this.phase === 'attack' &&
             this.turnSeatIdx === viewerIdx &&
-            this.teams[myTeamIdx].tricks.length > 0,
+            myTeamScore > 60,
         },
         table: {
           attackCount: this.table.attackCount,
@@ -559,7 +546,7 @@
 
     if (game.phase === 'attack' && game.turnSeatIdx === botSeatIdx) {
       if (hasBura(hand, trumpSuit, game.options.handSize)) return { action: 'declare_bura' };
-      if (cardsPoints(myTeam.tricks) >= 31) return { action: 'declare_31' };
+      if (cardsPoints(myTeam.tricks) > 60) return { action: 'declare_win_60' };
 
       const minHand = Math.min(...game.players.map((p) => p.hand.length));
       const bySuit = new Map();
@@ -633,7 +620,7 @@
         const tablePts = cardsPoints(game.table.plays.flatMap((p) => p.cards));
         const gainPts = tablePts + cardsPoints(bestBeat);
         const usesHighTrump = bestBeat.some((c) => c.suit === trumpSuit && (c.rank === 'A' || c.rank === '10'));
-        if (myScore + gainPts >= 31 || tablePts >= 4 || !usesHighTrump || game.deck.length <= 8 || bestDiscardCost > 18) {
+        if (myScore + gainPts > 60 || tablePts >= 4 || !usesHighTrump || game.deck.length <= 8 || bestDiscardCost > 18) {
           return { action: 'defend', cardIds: bestBeat.map((c) => c.id), mode: 'beat' };
         }
       }

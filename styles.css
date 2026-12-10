@@ -1179,3 +1179,30 @@ select option { background: #10241c; color: #fff; }
     font-size: 0.8rem;
   }
 }
+
+/* === V7: 3-Game Switcher (Bura, Azi, Durak) & Durak Table Pairs === */
+.game-switch-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.leaderboard-tabs-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.durak-pair-slot {
+  position: relative;
+  display: inline-flex;
+  margin-right: 10px;
+  margin-bottom: 10px;
+}
+.durak-pair-slot .card {
+  width: 72px;
+  height: 104px;
+}
+@media (max-width: 640px) {
+  .game-switch-3 {
+    grid-template-columns: 1fr;
+  }
+  .durak-pair-slot .card {
+    width: 48px;
+    height: 68px;
+  }
+}

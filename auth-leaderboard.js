@@ -145,6 +145,17 @@
       return this._saveProfileStats(current, stats);
     },
 
+    async recordDurakResult({ won }) {
+      const current = await this.getCurrentUser();
+      if (!current) return null;
+      const stats = {
+        durak_wins: (current.durak_wins || 0) + (won ? 1 : 0),
+        durak_losses: (current.durak_losses || 0) + (won ? 0 : 1),
+        durak_games: (current.durak_games || 0) + 1,
+      };
+      return this._saveProfileStats(current, stats);
+    },
+
     async _saveProfileStats(current, patch) {
       if (sb) {
         const { error } = await sb.from('profiles').upsert({
@@ -220,7 +231,29 @@
       return list.slice(0, limit);
     },
 
-    // --- FRIENDS & DIRECT CHAT (Supabase) ---
+    async getDurakLeaderboard(limit = 25) {
+      let list = [];
+      if (sb) {
+        const { data, error } = await sb
+          .from('profiles')
+          .select('id, username, durak_wins, durak_losses, durak_games')
+          .order('durak_wins', { ascending: false })
+          .order('durak_losses', { ascending: true })
+          .limit(limit);
+        if (error) throw new Error(error.message);
+        list = data || [];
+      } else {
+        list = loadLocalUsers()
+          .map(({ passwordHash, email, ...u }) => ({
+            ...u,
+            durak_wins: u.durak_wins || 0,
+            durak_losses: u.durak_losses || 0,
+            durak_games: u.durak_games || 0,
+          }))
+          .sort((a, b) => (b.durak_wins - a.durak_wins) || (a.durak_losses - b.durak_losses));
+      }
+      return list.slice(0, limit);
+    },
     async searchUsers(query) {
       const q = String(query || '').trim();
       if (!q) return [];

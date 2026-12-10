@@ -27,7 +27,7 @@ for (const mode of ['1v1', '2v2', 'ffa4']) {
         const act = chooseBotAction(g, seat);
         assert.ok(act, `Bot action required in ${mode} ${handSize}-card`);
         if (act.action === 'declare_bura') g.declareBura(seat);
-        else if (act.action === 'declare_31') g.declareThirtyOne(seat);
+        else if (act.action === 'declare_win_60') g.declareWinOver60(seat);
         else if (act.action === 'attack') g.attack(seat, act.cardIds);
         else if (act.action === 'defend') g.defend(seat, act.cardIds, act.mode);
       } else if (g.phase === 'trick_result') {
@@ -166,3 +166,33 @@ assert.equal(
   '4 карты одной некозырной масти должны считаться Бурой!'
 );
 console.log('✅ Бура для всех карт одной масти (даже не козырь): OK');
+
+// 8. Test Подкидной Дурак (2, 3, 4, 5, 6 players)
+const durakCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura-online/durak-engine.js', 'utf8');
+vm.runInNewContext(durakCode, sandbox);
+const { DurakGame, chooseDurakBotAction } = sandbox.DurakCore;
+
+for (const playerCount of [2, 3, 4, 5, 6]) {
+  const dg = new DurakGame({ playerCount, deckTheme: 'fantasy' });
+  for (let i = 0; i < playerCount; i++) {
+    dg.setPlayer(i, { id: `db${i}`, name: `Бот ${i + 1}`, isBot: true });
+  }
+  dg.startMatch();
+  let steps = 0;
+  while (dg.phase !== 'round_over' && steps < 600) {
+    steps++;
+    if (dg.phase === 'attack' || dg.phase === 'defend') {
+      const seat = dg.turnSeatIdx;
+      const act = chooseDurakBotAction(dg, seat);
+      assert.ok(act, `Durak bot action required (${playerCount}p)`);
+      if (act.action === 'durak_attack') dg.attackCard(seat, act.cardId);
+      else if (act.action === 'durak_defend') dg.defendCard(seat, act.cardId, act.targetIdx);
+      else if (act.action === 'durak_bito') dg.bito(seat);
+      else if (act.action === 'durak_take') dg.takeCards(seat);
+    } else if (dg.phase === 'bout_end') {
+      dg.advanceAfterBout();
+    }
+  }
+  assert.equal(dg.phase, 'round_over', `Durak round must finish for ${playerCount} players`);
+  console.log(`✅ ДУРАК (${playerCount} игрока, Подкидной): партия завершена за ${steps} шагов`);
+}

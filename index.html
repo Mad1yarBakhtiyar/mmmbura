@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Бура & Ази Онлайн — Карточные игры с друзьями</title>
+  <title>Бура, Ази & Дурак Онлайн — Карточные игры с друзьями</title>
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -22,8 +22,8 @@
               <span class="suit-black">♣</span>
             </div>
             <div>
-              <h1>БУРА & АЗИ ОНЛАЙН</h1>
-              <p class="subtitle">Бура (1×1, 2×2) • Ази (27 карт) • Друзья и Рейтинг</p>
+              <h1>БУРА • АЗИ • ДУРАК</h1>
+              <p class="subtitle">Бура (1×1, 2×2, 4 FFA) • Ази (2–6 чел.) • Подкидной Дурак (2–6 чел.)</p>
             </div>
           </div>
           <div class="header-meta">
@@ -53,14 +53,18 @@
             <div class="panel">
               <h2>Выбор игры и стола</h2>
 
-              <div class="game-switch">
+              <div class="game-switch game-switch-3">
                 <button id="choose-game-bura" class="game-switch-btn active" type="button">
-                  <span class="gs-title">🃏 БУРА (31)</span>
-                  <span class="gs-sub">36 карт • 1×1 и 2×2</span>
+                  <span class="gs-title">🃏 БУРА</span>
+                  <span class="gs-sub">До конца / &gt;60 очк.</span>
                 </button>
                 <button id="choose-game-azi" class="game-switch-btn" type="button">
-                  <span class="gs-title">🔥 АЗИ (27 карт)</span>
-                  <span class="gs-sub">Торги • 2–4 игрока • Кон</span>
+                  <span class="gs-title">🔥 АЗИ</span>
+                  <span class="gs-sub">27 карт • Удары 3–200</span>
+                </button>
+                <button id="choose-game-durak" class="game-switch-btn" type="button">
+                  <span class="gs-title">🤡 ДУРАК</span>
+                  <span class="gs-sub">Подкидной • 2–6 чел.</span>
                 </button>
               </div>
 
@@ -89,10 +93,10 @@
                 </div>
               </div>
 
-              <!-- Azi-only settings -->
+              <!-- Azi / Durak players settings -->
               <div id="azi-settings-box" class="settings-row hidden">
                 <div class="form-group">
-                  <label for="azi-players">Игроков в Ази</label>
+                  <label for="azi-players" id="multi-players-label">Игроков за столом</label>
                   <select id="azi-players">
                     <option value="2">2 игрока</option>
                     <option value="3" selected>3 игрока</option>
@@ -102,8 +106,8 @@
                   </select>
                 </div>
                 <div class="form-group">
-                  <label>Колода Ази</label>
-                  <input type="text" value="27 карт (3 масти: ♥ ♦ ♠)" disabled />
+                  <label>Формат колоды</label>
+                  <input id="multi-deck-info" type="text" value="27 карт (3 масти: ♥ ♦ ♠)" disabled />
                 </div>
               </div>
 
@@ -178,9 +182,10 @@
                 <h2>🏆 Топ игроков</h2>
                 <span id="db-mode-badge" class="badge">☁️ Supabase</span>
               </div>
-              <div class="leaderboard-tabs">
+              <div class="leaderboard-tabs leaderboard-tabs-3">
                 <button id="mini-tab-bura" class="tab-btn active" type="button">🃏 Бура</button>
                 <button id="mini-tab-azi" class="tab-btn" type="button">🔥 Ази</button>
+                <button id="mini-tab-durak" class="tab-btn" type="button">🤡 Дурак</button>
               </div>
               <div id="mini-leaderboard-list" class="leaderboard-list">
                 <div class="empty-state">Загрузка рейтинга…</div>
@@ -221,8 +226,9 @@
               <div class="panel-header-row">
                 <h2 id="dm-header-title">💬 Личные сообщения</h2>
                 <div id="dm-invite-actions" class="dm-invite-actions hidden">
-                  <button id="btn-dm-invite-bura" class="btn btn-primary btn-xs" type="button">🃏 Позвать в Буру</button>
-                  <button id="btn-dm-invite-azi" class="btn btn-gold btn-xs" type="button">🔥 Позвать в Ази</button>
+                  <button id="btn-dm-invite-bura" class="btn btn-primary btn-xs" type="button">🃏 Бура</button>
+                  <button id="btn-dm-invite-azi" class="btn btn-gold btn-xs" type="button">🔥 Ази</button>
+                  <button id="btn-dm-invite-durak" class="btn btn-success btn-xs" type="button">🤡 Дурак</button>
                 </div>
               </div>
               <div id="dm-messages" class="dm-messages">
@@ -242,8 +248,9 @@
             <div class="panel-header-row">
               <h2>🏆 Таблица лидеров</h2>
               <div class="rating-game-tabs">
-                <button id="rating-game-bura" class="tab-btn active" type="button">🃏 Рейтинг Буры</button>
-                <button id="rating-game-azi" class="tab-btn" type="button">🔥 Рейтинг Ази</button>
+                <button id="rating-game-bura" class="tab-btn active" type="button">🃏 Бура</button>
+                <button id="rating-game-azi" class="tab-btn" type="button">🔥 Ази</button>
+                <button id="rating-game-durak" class="tab-btn" type="button">🤡 Дурак</button>
               </div>
             </div>
 
@@ -356,8 +363,11 @@
               <button id="btn-attack" class="btn btn-primary hidden" type="button" disabled>Пойти</button>
               <button id="btn-beat" class="btn btn-success hidden" type="button" disabled>✓ Побить</button>
               <button id="btn-discard" class="btn btn-danger hidden" type="button" disabled>🙈 Скинуть втёмную</button>
-              <button id="btn-declare-31" class="btn btn-gold hidden" type="button">Заявить 31</button>
+              <button id="btn-declare-31" class="btn btn-gold hidden" type="button">🏆 Завершить (&gt;60 очк.)</button>
               <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
+              <!-- Durak buttons -->
+              <button id="btn-durak-bito" class="btn btn-success hidden" type="button">✓ Бито</button>
+              <button id="btn-durak-take" class="btn btn-danger hidden" type="button">📥 Взять карты</button>
               <!-- Azi bidding buttons (Hits 3 -> 5..200) -->
               <button id="btn-azi-call" class="btn btn-success hidden" type="button">✓ Играю (5 ударов)</button>
               <div id="azi-raise-box" class="azi-raise-box hidden">
@@ -507,6 +517,7 @@
   <script src="./auth-leaderboard.js"></script>
   <script src="./engine-browser.js"></script>
   <script src="./azi-engine.js"></script>
+  <script src="./durak-engine.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
