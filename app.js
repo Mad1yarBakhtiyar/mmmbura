@@ -1,33 +1,20 @@
 (() => {
-  const SUIT_SYMBOLS = {
-    spades: '♠',
-    hearts: '♥',
-    diamonds: '♦',
-    clubs: '♣',
-  };
+  const { BuraGame, chooseBotAction, canBeatSingle, RANK_STRENGTH } = window.BuraCore;
 
-  const RANK_LABELS = {
-    '6': '6',
-    '7': '7',
-    '8': '8',
-    '9': '9',
-    '10': '10',
-    J: 'В',
-    Q: 'Д',
-    K: 'К',
-    A: 'Т',
-  };
+  const SUIT_SYMBOLS = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+  const RANK_LABELS = { '6': '6', '7': '7', '8': '8', '9': '9', '10': '10', J: 'В', Q: 'Д', K: 'К', A: 'Т' };
+  const ROOM_PREFIX = 'bura31-room-';
+  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-  const RANK_STRENGTH = {
-    '6': 0,
-    '7': 1,
-    '8': 2,
-    '9': 3,
-    J: 4,
-    Q: 5,
-    K: 6,
-    '10': 7,
-    A: 8,
+  const PEER_CONFIG = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+      ],
+    },
   };
 
   // --- Sound Engine (Web Audio API) ---
@@ -40,9 +27,7 @@
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) audioCtx = new Ctx();
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
-    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
 
@@ -78,12 +63,13 @@
     playTone(260, 0.2, 'sine', 0.07, 0.11);
   }
 
-  // --- Client-side Bura beating helper (for instant UI button state) ---
-  function canBeatSingle(defCard, atkCard, trumpSuit) {
-    if (defCard.suit === atkCard.suit) {
-      return RANK_STRENGTH[defCard.rank] > RANK_STRENGTH[atkCard.rank];
+  // --- Helpers ---
+  function generateRoomCode() {
+    let code = '';
+    for (let i = 0; i < 5; i++) {
+      code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
     }
-    return defCard.suit === trumpSuit && atkCard.suit !== trumpSuit;
+    return code;
   }
 
   function getPermutations(arr) {
@@ -99,31 +85,36 @@
   function canBeatAll(defCards, atkCards, trumpSuit) {
     if (defCards.length === 0 || defCards.length !== atkCards.length) return false;
     for (const perm of getPermutations(defCards)) {
-      if (atkCards.every((atk, i) => canBeatSingle(perm[i], atk, trumpSuit))) {
-        return true;
-      }
+      if (atkCards.every((atk, i) => canBeatSingle(perm[i], atk, trumpSuit))) return true;
     }
     return false;
   }
 
-  // --- DOM References ---
-  const $ = (id) => document.getElementById(id);
+  function escapeHtml(str) {
+    return String(str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
 
+  // --- DOM ---
+  const $ = (id) => document.getElementById(id);
   const lobbyScreen = $('lobby-screen');
   const gameScreen = $('game-screen');
   const connectionBadge = $('connection-badge');
-  const onlineCountEl = $('online-count');
 
   const playerNameInput = $('player-name');
   const targetWinsSelect = $('target-wins');
   const showScoreSelect = $('show-score');
-  const roomPublicCheckbox = $('room-public');
   const joinCodeInput = $('join-code-input');
-  const roomsListEl = $('rooms-list');
 
   const roomCodeDisplay = $('room-code-display');
   const waitingOverlay = $('waiting-overlay');
+  const waitingTitle = $('waiting-title');
+  const waitingSubtitle = $('waiting-subtitle');
   const waitingCodeText = $('waiting-code-text');
+
   const scoreMyName = $('score-my-name');
   const scoreMyWins = $('score-my-wins');
   const scoreOppWins = $('score-opp-wins');
@@ -181,61 +172,387 @@
   const btnSound = $('btn-sound');
   const toastContainer = $('toast-container');
 
-  // --- App State ---
-  let ws = null;
+  // --- Session State ---
+  let mode = null; // 'bot' | 'host' | 'guest'
+  let localGame = null;
+  let peer = null;
+  let conn = null;
   let currentRoomCode = null;
-  let isBotRoom = false;
   let gameState = null;
   let selectedCardIds = new Set();
   let lastPhase = null;
-  let pendingRoomFromUrl = new URLSearchParams(window.location.search).get('room');
+  let trickTimer = null;
+  let botTimer = null;
+  let rematchReady = new Set();
 
-  // Load saved player name
+  // Init player name & sound
   const savedName = localStorage.getItem('bura_player_name') || `Игрок_${Math.floor(100 + Math.random() * 900)}`;
   playerNameInput.value = savedName;
-  updateSoundButton();
+  btnSound.textContent = soundEnabled ? '🔊' : '🔇';
 
-  function updateSoundButton() {
-    btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+  function updateOnlineBadge() {
+    if (typeof window.Peer !== 'undefined') {
+      connectionBadge.textContent = '🟢 Онлайн готов (P2P + Бот)';
+      connectionBadge.className = 'badge badge-connected';
+    } else {
+      connectionBadge.textContent = '🟡 Офлайн (доступен Бот)';
+      connectionBadge.className = 'badge badge-connecting';
+    }
   }
+  updateOnlineBadge();
 
   function showToast(text, isError = false) {
     const el = document.createElement('div');
     el.className = `toast${isError ? ' toast-error' : ''}`;
     el.textContent = text;
     toastContainer.appendChild(el);
-    setTimeout(() => el.remove(), 3400);
+    setTimeout(() => el.remove(), 3800);
   }
 
   function getPlayerName() {
-    const name = playerNameInput.value.trim() || 'Игрок';
+    const name = playerNameInput.value.trim().slice(0, 20) || 'Игрок';
     localStorage.setItem('bura_player_name', name);
     return name;
   }
 
   function getGameOptions() {
     return {
-      name: getPlayerName(),
       targetWins: Number(targetWinsSelect.value) || 3,
       showScore: showScoreSelect.value === 'true',
-      isPublic: roomPublicCheckbox.checked,
     };
   }
 
-  function send(payload) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(payload));
-    } else {
-      showToast('Нет подключения к серверу', true);
+  function showScreen(name) {
+    lobbyScreen.classList.toggle('active', name === 'lobby');
+    gameScreen.classList.toggle('active', name === 'game');
+  }
+
+  function clearTimers() {
+    if (trickTimer) { clearTimeout(trickTimer); trickTimer = null; }
+    if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+  }
+
+  function cleanupNetwork() {
+    clearTimers();
+    rematchReady.clear();
+    if (conn) {
+      try { conn.close(); } catch {}
+      conn = null;
+    }
+    if (peer) {
+      try { peer.destroy(); } catch {}
+      peer = null;
+    }
+    localGame = null;
+    currentRoomCode = null;
+    gameState = null;
+    mode = null;
+    lastPhase = null;
+    selectedCardIds.clear();
+  }
+
+  function leaveToLobby(toastMsg = null, isError = false) {
+    if (conn && conn.open) {
+      try { conn.send({ type: 'leave' }); } catch {}
+    }
+    cleanupNetwork();
+    chatMessages.innerHTML = '';
+    summaryModal.classList.add('hidden');
+    waitingOverlay.classList.add('hidden');
+    showScreen('lobby');
+    if (toastMsg) showToast(toastMsg, isError);
+  }
+
+  // --- Authoritative Game Engine Helpers (Bot & Host) ---
+  function syncAuthoritativeState() {
+    if (!localGame) return;
+    gameState = localGame.getStateForPlayer(0);
+    renderGame();
+
+    if (mode === 'host' && conn && conn.open) {
+      conn.send({
+        type: 'game_state',
+        roomCode: currentRoomCode,
+        state: localGame.getStateForPlayer(1),
+      });
     }
   }
 
-  function showScreen(screenName) {
-    lobbyScreen.classList.toggle('active', screenName === 'lobby');
-    gameScreen.classList.toggle('active', screenName === 'game');
+  function scheduleTrickAdvance() {
+    if (trickTimer) clearTimeout(trickTimer);
+    trickTimer = setTimeout(() => {
+      trickTimer = null;
+      if (!localGame || localGame.phase !== 'trick_result') return;
+      localGame.advanceAfterTrick();
+      syncAuthoritativeState();
+      if (mode === 'bot') maybeScheduleBotTurn();
+    }, 1350);
   }
 
-  // --- Card Rendering ---
+  function maybeScheduleBotTurn() {
+    if (mode !== 'bot' || !localGame) return;
+    if (botTimer) { clearTimeout(botTimer); botTimer = null; }
+
+    const g = localGame;
+    const isBotTurn =
+      (g.phase === 'attack' && g.attackerIdx === 1) ||
+      (g.phase === 'defend' && g.defenderIdx === 1);
+    if (!isBotTurn) return;
+
+    botTimer = setTimeout(() => {
+      botTimer = null;
+      if (!localGame || mode !== 'bot') return;
+      try {
+        const decision = chooseBotAction(localGame, 1);
+        if (!decision) return;
+        if (decision.action === 'declare_bura') localGame.declareBura(1);
+        else if (decision.action === 'declare_31') localGame.declareThirtyOne(1);
+        else if (decision.action === 'attack') localGame.attack(1, decision.cardIds);
+        else if (decision.action === 'defend') {
+          localGame.defend(1, decision.cardIds, decision.mode);
+          scheduleTrickAdvance();
+        }
+        syncAuthoritativeState();
+      } catch (err) {
+        console.error(err);
+      }
+    }, 750);
+  }
+
+  function handleAuthoritativeAction(seatIdx, msg) {
+    if (!localGame) return;
+    try {
+      switch (msg.type) {
+        case 'attack':
+          localGame.attack(seatIdx, msg.cardIds);
+          syncAuthoritativeState();
+          if (mode === 'bot') maybeScheduleBotTurn();
+          break;
+        case 'defend':
+          localGame.defend(seatIdx, msg.cardIds, msg.mode || 'beat');
+          syncAuthoritativeState();
+          scheduleTrickAdvance();
+          break;
+        case 'declare_bura':
+          localGame.declareBura(seatIdx);
+          syncAuthoritativeState();
+          break;
+        case 'declare_31':
+          localGame.declareThirtyOne(seatIdx);
+          syncAuthoritativeState();
+          break;
+        case 'next_round':
+          if (localGame.phase !== 'round_over') return;
+          localGame.nextRound();
+          syncAuthoritativeState();
+          if (mode === 'bot') maybeScheduleBotTurn();
+          break;
+        case 'rematch':
+          if (localGame.phase !== 'match_over') return;
+          if (mode === 'bot') {
+            localGame.startMatch();
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+          } else {
+            rematchReady.add(seatIdx);
+            if (rematchReady.size >= 2) {
+              rematchReady.clear();
+              localGame.startMatch();
+              syncAuthoritativeState();
+            } else {
+              const fromName = localGame.players[seatIdx].name;
+              rematchStatus.textContent = `${fromName} готов к реваншу…`;
+              rematchStatus.classList.remove('hidden');
+              if (conn && conn.open) conn.send({ type: 'rematch_waiting', fromName });
+            }
+          }
+          break;
+      }
+    } catch (err) {
+      const errMsg = err?.message || 'Ошибка хода';
+      if (seatIdx === 0) showToast(errMsg, true);
+      else if (conn && conn.open) conn.send({ type: 'error', message: errMsg });
+    }
+  }
+
+  function dispatchMyAction(msg) {
+    if (mode === 'bot' || mode === 'host') {
+      handleAuthoritativeAction(0, msg);
+    } else if (mode === 'guest') {
+      if (conn && conn.open) {
+        conn.send(msg);
+      } else {
+        showToast('Соединение с комнатой потеряно', true);
+      }
+    }
+  }
+
+  // --- Mode 1: Play vs Bot (100% local, instant) ---
+  function startBotGame() {
+    cleanupNetwork();
+    mode = 'bot';
+    currentRoomCode = 'БОТ';
+    chatMessages.innerHTML = '';
+
+    localGame = new BuraGame(getGameOptions());
+    localGame.setPlayer(0, { id: 'me', name: getPlayerName(), isBot: false });
+    localGame.setPlayer(1, { id: 'bot', name: 'Бот Мастер', isBot: true });
+    localGame.startMatch();
+    syncAuthoritativeState();
+    maybeScheduleBotTurn();
+  }
+
+  // --- Mode 2: Host P2P Room for Friends (PeerJS / WebRTC) ---
+  function createFriendRoom() {
+    if (typeof window.Peer === 'undefined') {
+      showToast('Не удалось загрузить модуль онлайн-связи (PeerJS). Проверьте интернет или играйте с Ботом.', true);
+      return;
+    }
+
+    cleanupNetwork();
+    mode = 'host';
+    currentRoomCode = generateRoomCode();
+    chatMessages.innerHTML = '';
+
+    localGame = new BuraGame(getGameOptions());
+    localGame.setPlayer(0, { id: 'host', name: getPlayerName(), isBot: false });
+    localGame.setPlayer(1, { id: 'guest', name: 'Ожидание друга…', isBot: false });
+
+    waitingTitle.textContent = 'Ожидание друга…';
+    waitingSubtitle.textContent = 'Отправьте другу код комнаты или ссылку-приглашение:';
+    gameState = localGame.getStateForPlayer(0);
+    renderGame();
+
+    const peerId = ROOM_PREFIX + currentRoomCode;
+    peer = new window.Peer(peerId, PEER_CONFIG);
+
+    peer.on('open', () => {
+      showToast(`Комната ${currentRoomCode} создана! Отправьте код другу.`);
+    });
+
+    peer.on('connection', (incoming) => {
+      if (conn && conn.open) {
+        incoming.close();
+        return;
+      }
+      conn = incoming;
+
+      conn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'hello') {
+          const guestName = String(data.name || 'Друг').trim().slice(0, 20) || 'Друг';
+          localGame.setPlayer(1, { id: 'guest', name: guestName, isBot: false });
+          localGame.startMatch();
+          showToast(`${guestName} подключился к столу!`);
+          syncAuthoritativeState();
+        } else if (data.type === 'chat') {
+          const text = String(data.text || '').trim().slice(0, 120);
+          if (!text) return;
+          const fromName = localGame.players[1].name;
+          appendChatMessage(fromName, text, false);
+          if (conn && conn.open) conn.send({ type: 'chat', fromName, text, isHost: false });
+        } else if (data.type === 'leave') {
+          leaveToLobby('Друг покинул стол', true);
+        } else {
+          handleAuthoritativeAction(1, data);
+        }
+      });
+
+      conn.on('close', () => {
+        if (mode === 'host') leaveToLobby('Друг отключился от стола', true);
+      });
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        createFriendRoom();
+      } else {
+        showToast(`Ошибка сети: ${err.type || err.message}`, true);
+      }
+    });
+  }
+
+  // --- Mode 3: Join Friend's Room by Code (PeerJS / WebRTC) ---
+  function joinFriendRoom(rawCode) {
+    if (typeof window.Peer === 'undefined') {
+      showToast('Не удалось загрузить модуль онлайн-связи (PeerJS). Проверьте интернет.', true);
+      return;
+    }
+
+    const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4) {
+      showToast('Введите 5-значный код комнаты', true);
+      return;
+    }
+
+    cleanupNetwork();
+    mode = 'guest';
+    currentRoomCode = code;
+    chatMessages.innerHTML = '';
+
+    // Show waiting screen while connecting
+    showScreen('game');
+    roomCodeDisplay.textContent = code;
+    waitingCodeText.textContent = code;
+    waitingTitle.textContent = `Подключение к комнате ${code}…`;
+    waitingSubtitle.textContent = 'Устанавливаем прямое P2P-соединение с другом…';
+    waitingOverlay.classList.remove('hidden');
+
+    peer = new window.Peer(undefined, PEER_CONFIG);
+
+    const connectTimeout = setTimeout(() => {
+      if (mode === 'guest' && (!conn || !conn.open)) {
+        leaveToLobby(`Не удалось подключиться к комнате ${code}. Проверьте код!`, true);
+      }
+    }, 12000);
+
+    peer.on('open', () => {
+      conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
+
+      conn.on('open', () => {
+        clearTimeout(connectTimeout);
+        conn.send({ type: 'hello', name: getPlayerName() });
+      });
+
+      conn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'game_state') {
+          gameState = data.state;
+          renderGame();
+        } else if (data.type === 'rematch_waiting') {
+          rematchStatus.textContent = `${data.fromName} готов к реваншу…`;
+          rematchStatus.classList.remove('hidden');
+        } else if (data.type === 'chat') {
+          appendChatMessage(data.fromName, data.text, data.isHost === false);
+        } else if (data.type === 'error') {
+          showToast(data.message || 'Ошибка', true);
+        } else if (data.type === 'leave') {
+          leaveToLobby('Хост закрыл комнату', true);
+        }
+      });
+
+      conn.on('close', () => {
+        clearTimeout(connectTimeout);
+        if (mode === 'guest') leaveToLobby('Соединение с хостом разорвано', true);
+      });
+
+      conn.on('error', () => {
+        clearTimeout(connectTimeout);
+        if (mode === 'guest') leaveToLobby('Ошибка подключения к комнате', true);
+      });
+    });
+
+    peer.on('error', (err) => {
+      clearTimeout(connectTimeout);
+      if (err.type === 'peer-unavailable') {
+        leaveToLobby(`Комната ${code} не найдена! Проверьте код у друга.`, true);
+      } else {
+        leaveToLobby(`Ошибка подключения: ${err.type || err.message}`, true);
+      }
+    });
+  }
+
+  // --- Card UI ---
   function isRedSuit(suit) {
     return suit === 'hearts' || suit === 'diamonds';
   }
@@ -275,7 +592,6 @@
     return el;
   }
 
-  // --- Card Selection & Actions ---
   function handleCardClick(card) {
     if (!gameState || !gameState.isMyTurn) return;
 
@@ -283,9 +599,7 @@
       if (selectedCardIds.has(card.id)) {
         selectedCardIds.delete(card.id);
       } else {
-        // If already selected cards of a different suit, switch selection to this suit
-        const hand = gameState.me.hand;
-        const existingCards = hand.filter((c) => selectedCardIds.has(c.id));
+        const existingCards = gameState.me.hand.filter((c) => selectedCardIds.has(c.id));
         if (existingCards.length > 0 && existingCards[0].suit !== card.suit) {
           selectedCardIds.clear();
         }
@@ -299,13 +613,8 @@
         selectedCardIds.delete(card.id);
       } else {
         if (selectedCardIds.size >= needed) {
-          // Replace oldest selected card if needed === 1, else notify
-          if (needed === 1) {
-            selectedCardIds.clear();
-          } else {
-            const first = selectedCardIds.values().next().value;
-            selectedCardIds.delete(first);
-          }
+          if (needed === 1) selectedCardIds.clear();
+          else selectedCardIds.delete(selectedCardIds.values().next().value);
         }
         selectedCardIds.add(card.id);
       }
@@ -316,9 +625,7 @@
 
   function renderHandAndActions() {
     if (!gameState) return;
-
     const hand = gameState.me.hand || [];
-    // Prune any selected IDs no longer in hand
     const handIdSet = new Set(hand.map((c) => c.id));
     for (const id of [...selectedCardIds]) {
       if (!handIdSet.has(id)) selectedCardIds.delete(id);
@@ -327,15 +634,15 @@
     myHandEl.innerHTML = '';
     const canSelect = gameState.isMyTurn && (gameState.phase === 'attack' || gameState.phase === 'defend');
     for (const card of hand) {
-      const cardEl = createCardElement(card, {
-        trumpSuit: gameState.trumpSuit,
-        selectable: canSelect,
-        selected: selectedCardIds.has(card.id),
-      });
-      myHandEl.appendChild(cardEl);
+      myHandEl.appendChild(
+        createCardElement(card, {
+          trumpSuit: gameState.trumpSuit,
+          selectable: canSelect,
+          selected: selectedCardIds.has(card.id),
+        })
+      );
     }
 
-    // Action buttons
     const isAttack = gameState.phase === 'attack' && gameState.isMyTurn;
     const isDefend = gameState.phase === 'defend' && gameState.isMyTurn;
 
@@ -348,12 +655,8 @@
     const selectedCards = hand.filter((c) => selectedCardIds.has(c.id));
 
     if (isAttack) {
-      const validCount = selectedCards.length >= 1 && selectedCards.length <= 3;
-      btnAttack.disabled = !validCount;
-      btnAttack.textContent =
-        selectedCards.length > 0
-          ? `Пойти (${selectedCards.length})`
-          : 'Выберите карты для хода';
+      btnAttack.disabled = selectedCards.length < 1 || selectedCards.length > 3;
+      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Выберите карты для хода';
     }
 
     if (isDefend) {
@@ -364,13 +667,10 @@
       btnBeat.disabled = !beats;
       btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить';
       btnDiscard.disabled = !exactCount;
-      btnDiscard.textContent = exactCount
-        ? `Скинуть втёмную (${needed})`
-        : `Выберите ${needed} карт(ы)`;
+      btnDiscard.textContent = exactCount ? `Скинуть втёмную (${needed})` : `Выберите ${needed} карт(ы)`;
     }
   }
 
-  // --- Full Game State Rendering ---
   function renderGame() {
     if (!gameState) return;
     showScreen('game');
@@ -378,17 +678,14 @@
     roomCodeDisplay.textContent = currentRoomCode || '-----';
     waitingCodeText.textContent = currentRoomCode || '-----';
     waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
+    chatPanel.classList.toggle('hidden', mode === 'bot');
 
-    chatPanel.classList.toggle('hidden', isBotRoom);
-
-    // Topbar scores
     scoreMyName.textContent = gameState.me.name;
     scoreMyWins.textContent = gameState.me.wins;
     scoreOppWins.textContent = gameState.opponent.wins;
     scoreOppName.textContent = gameState.opponent.name;
     scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
 
-    // Opponent zone
     oppAvatar.textContent = gameState.opponent.isBot ? '🤖' : '👤';
     oppNameEl.textContent = gameState.opponent.name;
     oppTricksCount.textContent = gameState.opponent.tricksCount;
@@ -415,13 +712,11 @@
       }
     }
 
-    // My info
     myNameEl.textContent = gameState.me.name;
     myTricksCount.textContent = gameState.me.tricksCount;
     myScoreEl.textContent = gameState.me.score !== null ? gameState.me.score : 'скрыто';
     myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
 
-    // Deck & Trump
     deckCountEl.textContent = gameState.deckCount;
     deckBackEl.classList.toggle('empty', gameState.deckCount === 0);
 
@@ -438,10 +733,9 @@
       trumpSuitBadge.className = 'trump-suit-badge';
     }
 
-    // Status banner
     statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
     if (gameState.phase === 'waiting') {
-      statusBanner.textContent = 'Ожидание подключения второго игрока…';
+      statusBanner.textContent = 'Ожидание подключения друга…';
     } else if (gameState.phase === 'attack') {
       statusBanner.textContent = gameState.isMyTurn
         ? 'Ваш ход: выберите 1–3 карты одной масти'
@@ -454,11 +748,10 @@
     } else if (gameState.phase === 'trick_result') {
       const iWon = gameState.table.trickWinnerIdx === gameState.myIdx;
       statusBanner.textContent = iWon ? 'Вы забираете взятку!' : `${gameState.opponent.name} забирает взятку`;
-    } else if (gameState.phase === 'round_over' || gameState.phase === 'match_over') {
+    } else {
       statusBanner.textContent = 'Партия завершена';
     }
 
-    // Table cards
     tableCardsEl.innerHTML = '';
     const tbl = gameState.table;
     if (tbl.attack && tbl.attack.length > 0) {
@@ -488,13 +781,11 @@
         }
       } else {
         for (const atk of tbl.attack) {
-          const atkEl = createCardElement(atk, { trumpSuit: gameState.trumpSuit });
-          tableCardsEl.appendChild(atkEl);
+          tableCardsEl.appendChild(createCardElement(atk, { trumpSuit: gameState.trumpSuit }));
         }
       }
     }
 
-    // Trick outcome badge
     if (gameState.phase === 'trick_result') {
       const iWon = tbl.trickWinnerIdx === gameState.myIdx;
       const ptsText = tbl.trickPoints !== null ? ` (+${tbl.trickPoints} очк.)` : '';
@@ -506,7 +797,6 @@
       trickOutcomeEl.classList.add('hidden');
     }
 
-    // Sound effects on phase transitions
     if (lastPhase !== gameState.phase) {
       if (gameState.phase === 'defend') playCardSound();
       if (gameState.phase === 'trick_result') {
@@ -521,11 +811,7 @@
       lastPhase = gameState.phase;
     }
 
-    // Clear selection when turn changes
-    if (!gameState.isMyTurn) {
-      selectedCardIds.clear();
-    }
-
+    if (!gameState.isMyTurn) selectedCardIds.clear();
     renderHandAndActions();
     renderSummaryModal();
   }
@@ -541,18 +827,13 @@
     const oppIdx = 1 - myIdx;
 
     if (isMatchOver) {
-      const iWonMatch = gameState.matchWinnerIdx === myIdx;
       summaryBadge.textContent = 'Матч завершён';
-      summaryTitle.textContent = iWonMatch ? '🏆 Вы выиграли матч!' : 'Матч проигран';
+      summaryTitle.textContent = gameState.matchWinnerIdx === myIdx ? '🏆 Вы выиграли матч!' : 'Матч проигран';
     } else {
       summaryBadge.textContent = `Партия #${sum.roundNumber}`;
-      if (sum.winnerIdx === null) {
-        summaryTitle.textContent = 'Ничья!';
-      } else if (sum.winnerIdx === myIdx) {
-        summaryTitle.textContent = sum.reason === 'bura' ? '🔥 БУРА! Победа!' : '🎉 Победа в партии!';
-      } else {
-        summaryTitle.textContent = sum.reason === 'bura' ? 'Соперник собрал Буру' : 'Поражение в партии';
-      }
+      if (sum.winnerIdx === null) summaryTitle.textContent = 'Ничья!';
+      else if (sum.winnerIdx === myIdx) summaryTitle.textContent = sum.reason === 'bura' ? '🔥 БУРА! Победа!' : '🎉 Победа в партии!';
+      else summaryTitle.textContent = sum.reason === 'bura' ? 'Соперник собрал Буру' : 'Поражение в партии';
     }
 
     summaryMessage.textContent = sum.message;
@@ -561,13 +842,12 @@
     sumOppName.textContent = gameState.opponent.name;
     sumOppPts.textContent = sum.scores[oppIdx];
 
-    // Show revealed hands if any cards remained
     summaryHands.innerHTML = '';
     const oppCards = sum.hands[oppIdx] || [];
     if (oppCards.length > 0) {
       const row = document.createElement('div');
       row.className = 'summary-hand-row';
-      row.innerHTML = `<span>Карты на руках у ${gameState.opponent.name}:</span>`;
+      row.innerHTML = `<span>Карты на руках у ${escapeHtml(gameState.opponent.name)}:</span>`;
       const cardsBox = document.createElement('div');
       cardsBox.className = 'summary-hand-cards';
       for (const c of oppCards) {
@@ -582,41 +862,6 @@
     rematchStatus.classList.add('hidden');
   }
 
-  function renderLobbyRooms(rooms) {
-    if (!rooms || rooms.length === 0) {
-      roomsListEl.innerHTML =
-        '<div class="empty-state">Открытых столов пока нет. Создайте свой или нажмите «Быстрая игра онлайн»!</div>';
-      return;
-    }
-
-    roomsListEl.innerHTML = '';
-    for (const room of rooms) {
-      const item = document.createElement('div');
-      item.className = 'room-item';
-      item.innerHTML = `
-        <div>
-          <div class="room-item-title">${escapeHtml(room.hostName)}</div>
-          <div class="room-item-meta">
-            Код: <strong>${room.code}</strong> • До ${room.targetWins} побед • ${room.showScore ? 'С подсчётом' : 'По памяти'}
-          </div>
-        </div>
-        <button class="btn btn-primary btn-sm" type="button">Войти</button>
-      `;
-      item.querySelector('button').addEventListener('click', () => {
-        send({ type: 'join_room', code: room.code, name: getPlayerName() });
-      });
-      roomsListEl.appendChild(item);
-    }
-  }
-
-  function escapeHtml(str) {
-    return String(str)
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
-  }
-
   function appendChatMessage(fromName, text, isMe) {
     const msg = document.createElement('div');
     msg.className = `chat-msg${isMe ? ' me' : ''}`;
@@ -628,12 +873,28 @@
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
+  function sendChat(text) {
+    const clean = String(text || '').trim().slice(0, 120);
+    if (!clean || !conn || !conn.open) return;
+    if (mode === 'host') {
+      const fromName = localGame.players[0].name;
+      appendChatMessage(fromName, clean, true);
+      conn.send({ type: 'chat', fromName, text: clean, isHost: true });
+    } else if (mode === 'guest') {
+      conn.send({ type: 'chat', text: clean });
+    }
+  }
+
   function copyInviteLink() {
-    if (!currentRoomCode) return;
-    const url = `${window.location.origin}/?room=${currentRoomCode}`;
+    if (!currentRoomCode || currentRoomCode === 'БОТ') return;
+    const isWeb = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    const textToCopy = isWeb
+      ? `${window.location.origin}${window.location.pathname}?room=${currentRoomCode}`
+      : currentRoomCode;
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(
-        () => showToast(`Ссылка скопирована! Код: ${currentRoomCode}`),
+      navigator.clipboard.writeText(textToCopy).then(
+        () => showToast(isWeb ? `Ссылка скопирована! Код: ${currentRoomCode}` : `Код комнаты скопирован: ${currentRoomCode}`),
         () => showToast(`Код комнаты: ${currentRoomCode}`)
       );
     } else {
@@ -641,200 +902,61 @@
     }
   }
 
-  // --- WebSocket Connection ---
-  function connect() {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}`;
-    connectionBadge.textContent = 'Подключение…';
-    connectionBadge.className = 'badge badge-connecting';
-
-    ws = new WebSocket(wsUrl);
-
-    ws.addEventListener('open', () => {
-      connectionBadge.textContent = 'Онлайн';
-      connectionBadge.className = 'badge badge-connected';
-      send({ type: 'set_name', name: getPlayerName() });
-
-      if (pendingRoomFromUrl) {
-        const code = pendingRoomFromUrl.trim().toUpperCase();
-        pendingRoomFromUrl = null;
-        window.history.replaceState({}, '', '/');
-        send({ type: 'join_room', code, name: getPlayerName() });
-      }
-    });
-
-    ws.addEventListener('message', (event) => {
-      let msg;
-      try {
-        msg = JSON.parse(event.data);
-      } catch {
-        return;
-      }
-
-      switch (msg.type) {
-        case 'welcome':
-        case 'lobby_update':
-          onlineCountEl.textContent = `Онлайн: ${msg.onlineCount ?? 1}`;
-          renderLobbyRooms(msg.rooms);
-          break;
-
-        case 'game_state':
-          currentRoomCode = msg.roomCode;
-          isBotRoom = Boolean(msg.isBotRoom);
-          gameState = msg.state;
-          renderGame();
-          break;
-
-        case 'left_room':
-          currentRoomCode = null;
-          gameState = null;
-          selectedCardIds.clear();
-          chatMessages.innerHTML = '';
-          summaryModal.classList.add('hidden');
-          showScreen('lobby');
-          renderLobbyRooms(msg.rooms);
-          break;
-
-        case 'opponent_left':
-          showToast(msg.message || 'Соперник покинул стол', true);
-          currentRoomCode = null;
-          gameState = null;
-          selectedCardIds.clear();
-          chatMessages.innerHTML = '';
-          summaryModal.classList.add('hidden');
-          showScreen('lobby');
-          send({ type: 'list_rooms' });
-          break;
-
-        case 'rematch_waiting':
-          rematchStatus.textContent = `${msg.fromName} готов к реваншу…`;
-          rematchStatus.classList.remove('hidden');
-          break;
-
-        case 'chat':
-          appendChatMessage(
-            msg.fromName,
-            msg.text,
-            gameState && msg.seatIdx === gameState.myIdx
-          );
-          break;
-
-        case 'error':
-          showToast(msg.message || 'Ошибка', true);
-          break;
-      }
-    });
-
-    ws.addEventListener('close', () => {
-      connectionBadge.textContent = 'Переподключение…';
-      connectionBadge.className = 'badge badge-error';
-      setTimeout(connect, 2000);
-    });
-  }
-
-  // --- UI Event Listeners ---
-  $('btn-play-bot').addEventListener('click', () => {
-    chatMessages.innerHTML = '';
-    send({ type: 'play_bot', ...getGameOptions() });
-  });
-
-  $('btn-quick-play').addEventListener('click', () => {
-    chatMessages.innerHTML = '';
-    send({ type: 'quick_play', ...getGameOptions() });
-  });
-
-  $('btn-create-room').addEventListener('click', () => {
-    chatMessages.innerHTML = '';
-    send({ type: 'create_room', ...getGameOptions() });
-  });
-
-  $('btn-join-code').addEventListener('click', () => {
-    const code = joinCodeInput.value.trim().toUpperCase();
-    if (!code) {
-      showToast('Введите код комнаты', true);
-      return;
-    }
-    chatMessages.innerHTML = '';
-    send({ type: 'join_room', code, name: getPlayerName() });
-  });
-
+  // --- Event Listeners ---
+  $('btn-play-bot').addEventListener('click', startBotGame);
+  $('btn-create-room').addEventListener('click', createFriendRoom);
+  $('btn-join-code').addEventListener('click', () => joinFriendRoom(joinCodeInput.value));
   joinCodeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') $('btn-join-code').click();
+    if (e.key === 'Enter') joinFriendRoom(joinCodeInput.value);
   });
 
-  $('btn-refresh-rooms').addEventListener('click', () => {
-    send({ type: 'list_rooms' });
-  });
-
-  $('btn-leave-room').addEventListener('click', () => {
-    send({ type: 'leave_room' });
-  });
-
-  $('btn-summary-lobby').addEventListener('click', () => {
-    send({ type: 'leave_room' });
-  });
-
+  $('btn-leave-room').addEventListener('click', () => leaveToLobby());
+  $('btn-summary-lobby').addEventListener('click', () => leaveToLobby());
   $('btn-copy-invite').addEventListener('click', copyInviteLink);
   $('btn-waiting-copy').addEventListener('click', copyInviteLink);
 
   btnAttack.addEventListener('click', () => {
     if (selectedCardIds.size === 0) return;
-    send({ type: 'attack', cardIds: [...selectedCardIds] });
+    dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] });
     selectedCardIds.clear();
   });
 
   btnBeat.addEventListener('click', () => {
     if (selectedCardIds.size === 0) return;
-    send({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' });
+    dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' });
     selectedCardIds.clear();
   });
 
   btnDiscard.addEventListener('click', () => {
     if (selectedCardIds.size === 0) return;
-    send({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' });
+    dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' });
     selectedCardIds.clear();
   });
 
-  btnDeclare31.addEventListener('click', () => {
-    send({ type: 'declare_31' });
-  });
-
-  btnDeclareBura.addEventListener('click', () => {
-    send({ type: 'declare_bura' });
-  });
-
-  btnNextRound.addEventListener('click', () => {
-    send({ type: 'next_round' });
-  });
-
-  btnRematch.addEventListener('click', () => {
-    send({ type: 'rematch' });
-  });
+  btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));
+  btnDeclareBura.addEventListener('click', () => dispatchMyAction({ type: 'declare_bura' }));
+  btnNextRound.addEventListener('click', () => dispatchMyAction({ type: 'next_round' }));
+  btnRematch.addEventListener('click', () => dispatchMyAction({ type: 'rematch' }));
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = chatInput.value.trim();
-    if (!text) return;
-    send({ type: 'chat', text });
+    sendChat(chatInput.value);
     chatInput.value = '';
   });
 
   document.querySelectorAll('.emote-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      send({ type: 'chat', text: btn.dataset.emote });
-    });
+    btn.addEventListener('click', () => sendChat(btn.dataset.emote));
   });
 
   btnSound.addEventListener('click', () => {
     soundEnabled = !soundEnabled;
     localStorage.setItem('bura_sound', String(soundEnabled));
-    updateSoundButton();
+    btnSound.textContent = soundEnabled ? '🔊' : '🔇';
     if (soundEnabled) playTone(520, 0.08);
   });
 
   const openRules = () => rulesModal.classList.remove('hidden');
   const closeRules = () => rulesModal.classList.add('hidden');
-
   $('btn-rules-lobby').addEventListener('click', openRules);
   $('btn-rules-game').addEventListener('click', openRules);
   $('btn-close-rules').addEventListener('click', closeRules);
@@ -842,5 +964,10 @@
     if (e.target === rulesModal) closeRules();
   });
 
-  connect();
+  // Auto-join if opened via invite link ?room=CODE
+  const roomFromUrl = new URLSearchParams(window.location.search).get('room');
+  if (roomFromUrl) {
+    joinCodeInput.value = roomFromUrl.toUpperCase();
+    setTimeout(() => joinFriendRoom(roomFromUrl), 200);
+  }
 })();

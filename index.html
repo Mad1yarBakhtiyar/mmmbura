@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Бура Онлайн — Карточная игра 31</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <title>Бура Онлайн — Карточная игра с друзьями</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
   <div id="app">
@@ -21,20 +22,19 @@
             </div>
             <div>
               <h1>БУРА ОНЛАЙН</h1>
-              <p class="subtitle">Классическая карточная игра «Тридцать одно»</p>
+              <p class="subtitle">Играй с друзьями по ссылке или против ИИ-бота</p>
             </div>
           </div>
           <div class="header-meta">
-            <span id="connection-badge" class="badge badge-connecting">Подключение…</span>
-            <span id="online-count" class="badge badge-online">Онлайн: 1</span>
+            <span id="connection-badge" class="badge badge-connecting">Загрузка…</span>
             <button id="btn-rules-lobby" class="btn btn-ghost btn-sm" type="button">Правила</button>
           </div>
         </header>
 
         <div class="lobby-grid">
-          <!-- Left: Player & Play Controls -->
+          <!-- Left: Play with Friends Online -->
           <div class="panel">
-            <h2>Начать игру</h2>
+            <h2>👥 Играть с друзьями онлайн</h2>
 
             <div class="form-group">
               <label for="player-name">Ваше имя</label>
@@ -60,42 +60,37 @@
             </div>
 
             <div class="primary-actions">
+              <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
+                🔗 Создать комнату
+              </button>
               <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
                 🤖 Играть с Ботом
               </button>
-              <button id="btn-quick-play" class="btn btn-primary btn-lg" type="button">
-                ⚡ Быстрая игра онлайн
-              </button>
             </div>
 
-            <div class="divider"><span>или с другом</span></div>
-
-            <div class="room-create-row">
-              <label class="checkbox-label">
-                <input id="room-public" type="checkbox" checked />
-                <span>Открытый стол (виден в списке)</span>
-              </label>
-              <button id="btn-create-room" class="btn btn-secondary" type="button">
-                + Создать комнату
-              </button>
-            </div>
+            <div class="divider"><span>есть код от друга?</span></div>
 
             <div class="join-code-row">
-              <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
-              <button id="btn-join-code" class="btn btn-secondary" type="button">Войти</button>
+              <input id="join-code-input" type="text" maxlength="6" placeholder="Введите код (напр. K7M2P)" />
+              <button id="btn-join-code" class="btn btn-success" type="button">Войти в комнату</button>
             </div>
           </div>
 
-          <!-- Right: Open Public Rooms -->
+          <!-- Right: How to play with friends -->
           <div class="panel">
-            <div class="panel-header-row">
-              <h2>Открытые столы</h2>
-              <button id="btn-refresh-rooms" class="btn btn-ghost btn-sm" type="button">Обновить</button>
-            </div>
-            <div id="rooms-list" class="rooms-list">
-              <div class="empty-state">
-                Открытых столов пока нет. Создайте свой или нажмите «Быстрая игра онлайн»!
-              </div>
+            <h2>Как сыграть с кентами</h2>
+            <div class="rules-body">
+              <ul>
+                <li><strong>Шаг 1:</strong> Нажмите <strong>«🔗 Создать комнату»</strong> — появится 5-значный код и ссылка-приглашение.</li>
+                <li><strong>Шаг 2:</strong> Отправьте ссылку (или код) другу в Telegram / WhatsApp.</li>
+                <li><strong>Шаг 3:</strong> Друг открывает ссылку на телефоне или ПК — вы соединяетесь напрямую (P2P WebRTC) и игра сразу начинается!</li>
+              </ul>
+              <h3>Почему это удобно</h3>
+              <ul>
+                <li>Работает прямо на <strong>GitHub Pages</strong> без платных серверов.</li>
+                <li>Режим <strong>«🤖 Играть с Ботом»</strong> работает мгновенно, даже без интернета.</li>
+                <li>Есть чат и быстрые реакции за столом.</li>
+              </ul>
             </div>
           </div>
         </div>
@@ -107,7 +102,7 @@
       <header class="game-topbar">
         <div class="topbar-left">
           <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← В лобби</button>
-          <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку-приглашение">
+          <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку или код">
             Стол: <strong id="room-code-display">-----</strong> 📋
           </button>
         </div>
@@ -130,17 +125,16 @@
       </header>
 
       <main class="table-layout">
-        <!-- Main Felt Table -->
         <div class="felt-table">
-          <!-- Waiting overlay when no opponent yet -->
+          <!-- Waiting overlay -->
           <div id="waiting-overlay" class="waiting-overlay hidden">
             <div class="waiting-card">
               <div class="spinner"></div>
-              <h3>Ожидание соперника…</h3>
-              <p>Поделитесь кодом комнаты или ссылкой с другом:</p>
+              <h3 id="waiting-title">Ожидание друга…</h3>
+              <p id="waiting-subtitle">Отправьте другу код комнаты или ссылку:</p>
               <div class="waiting-code-box">
                 <span id="waiting-code-text">-----</span>
-                <button id="btn-waiting-copy" class="btn btn-gold btn-sm" type="button">Скопировать ссылку</button>
+                <button id="btn-waiting-copy" class="btn btn-gold btn-sm" type="button">Скопировать</button>
               </div>
             </div>
           </div>
@@ -165,7 +159,6 @@
 
           <!-- Center Play Zone -->
           <div class="center-zone">
-            <!-- Deck & Trump -->
             <div class="deck-area">
               <div class="deck-stack" id="deck-stack">
                 <div id="trump-card-slot" class="trump-card-slot"></div>
@@ -178,7 +171,6 @@
               </div>
             </div>
 
-            <!-- Trick / Table Cards -->
             <div class="trick-area">
               <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
               <div id="table-cards" class="table-cards"></div>
@@ -214,7 +206,7 @@
           </div>
         </div>
 
-        <!-- Side Chat Panel (for online games) -->
+        <!-- Side Chat Panel -->
         <aside id="chat-panel" class="chat-panel hidden">
           <div class="chat-header">Чат стола</div>
           <div id="chat-messages" class="chat-messages"></div>
@@ -280,11 +272,11 @@
               <tr><th>Карта</th><th>Очки</th><th>Старшинство</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>Туз (A)</strong></td><td>11</td><td>Самая старшая</td></tr>
+              <tr><td><strong>Туз (Т)</strong></td><td>11</td><td>Самая старшая</td></tr>
               <tr><td><strong>Десятка (10)</strong></td><td>10</td><td>Старше Короля!</td></tr>
-              <tr><td><strong>Король (K)</strong></td><td>4</td><td>Старше Дамы</td></tr>
-              <tr><td><strong>Дама (Q)</strong></td><td>3</td><td>Старше Валета</td></tr>
-              <tr><td><strong>Валет (J)</strong></td><td>2</td><td>Старше 9</td></tr>
+              <tr><td><strong>Король (К)</strong></td><td>4</td><td>Старше Дамы</td></tr>
+              <tr><td><strong>Дама (Д)</strong></td><td>3</td><td>Старше Валета</td></tr>
+              <tr><td><strong>Валет (В)</strong></td><td>2</td><td>Старше 9</td></tr>
               <tr><td><strong>9, 8, 7, 6</strong></td><td>0</td><td>По номиналу</td></tr>
             </tbody>
           </table>
@@ -311,10 +303,10 @@
       </div>
     </div>
 
-    <!-- TOAST NOTIFICATIONS -->
     <div id="toast-container" class="toast-container"></div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="./engine-browser.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
