@@ -2,7 +2,7 @@
   const { BuraGame, chooseBotAction, findWinningPairing, canBeatSingle } = window.BuraCore;
   const { AziGame, chooseAziBotAction } = window.AziCore;
   const { DurakGame, chooseDurakBotAction, canBeatDurak } = window.DurakCore;
-  const { applyCardSprite, applyBackSprite, DECK_THEMES } = window.BuraDecks;
+  const { applyCardSprite, applyBackSprite, renderCartoonCard, DECK_THEMES } = window.BuraDecks;
   const { getAvatarSvg } = window.BuraAvatars;
   const BuraAuth = window.BuraAuth;
 
@@ -243,6 +243,8 @@
   const authHint = $('auth-hint');
 
   const rulesModal = $('rules-modal');
+  const decksModal = $('decks-modal');
+  const selectedDeckLabel = $('selected-deck-label');
   const btnSound = $('btn-sound');
   const toastContainer = $('toast-container');
 
@@ -318,6 +320,10 @@
     document.querySelectorAll('.deck-option').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.deck === selectedDeckTheme);
     });
+    if (selectedDeckLabel) {
+      const name = DECK_THEMES[selectedDeckTheme]?.name || 'Классика';
+      selectedDeckLabel.textContent = `${name} ▾`;
+    }
   }
   syncDeckPickerUI();
 
@@ -1408,19 +1414,24 @@
     if (dealDelayMs !== null) { el.classList.add('card-deal-anim'); el.style.animationDelay = `${dealDelayMs}ms`; }
     if (throwAnim) el.classList.add('card-throw-anim');
 
-    const usedSprite = applyCardSprite(el, currentDeckTheme(), card);
-    const rankText = RANK_LABELS[card.rank] || card.rank;
-    const suitSym = SUIT_SYMBOLS[card.suit] || '';
+    const themeId = currentDeckTheme();
+    if (themeId === 'cartoon') {
+      renderCartoonCard(el, card, { selectedOrder, showPoints });
+    } else {
+      const usedSprite = applyCardSprite(el, themeId, card);
+      const rankText = RANK_LABELS[card.rank] || card.rank;
+      const suitSym = SUIT_SYMBOLS[card.suit] || '';
 
-    el.innerHTML = `
-      ${selectedOrder > 0 ? `<span class="card-order-badge">${selectedOrder}</span>` : ''}
-      ${!usedSprite ? `
-        <div class="card-corner"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
-        <div class="card-center-suit">${suitSym}</div>
-        <div class="card-corner bottom"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
-      ` : ''}
-      ${showPoints && card.points > 0 ? `<span class="card-pts-tag">+${card.points}</span>` : ''}
-    `;
+      el.innerHTML = `
+        ${selectedOrder > 0 ? `<span class="card-order-badge">${selectedOrder}</span>` : ''}
+        ${!usedSprite ? `
+          <div class="card-corner"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
+          <div class="card-center-suit">${suitSym}</div>
+          <div class="card-corner bottom"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
+        ` : ''}
+        ${showPoints && card.points > 0 ? `<span class="card-pts-tag">+${card.points}</span>` : ''}
+      `;
+    }
 
     if (draggable && selectable && !illegal) {
       attachCardDrag(el, card, onClick);
@@ -2408,11 +2419,17 @@
   chooseGameAzi.addEventListener('click', () => selectGameTypeUI('azi'));
   chooseGameDurak.addEventListener('click', () => selectGameTypeUI('durak'));
 
+  $('btn-open-decks')?.addEventListener('click', () => decksModal?.classList.remove('hidden'));
+  $('btn-close-decks')?.addEventListener('click', () => decksModal?.classList.add('hidden'));
+  decksModal?.addEventListener('click', (e) => { if (e.target === decksModal) decksModal.classList.add('hidden'); });
+
   document.querySelectorAll('.deck-option').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedDeckTheme = btn.dataset.deck;
       localStorage.setItem('bura_deck_theme', selectedDeckTheme);
       syncDeckPickerUI();
+      decksModal?.classList.add('hidden');
+      showToast(`Выбрана колода: ${DECK_THEMES[selectedDeckTheme]?.name || selectedDeckTheme}`);
     });
   });
 

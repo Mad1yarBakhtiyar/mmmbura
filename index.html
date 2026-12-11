@@ -168,23 +168,12 @@
                 </div>
               </div>
 
-              <!-- Deck Theme Picker -->
+              <!-- Collapsed Deck Selector Button (opens Decks Modal) -->
               <div class="form-group">
-                <label>Колода карт для комнаты</label>
-                <div class="deck-picker">
-                  <button class="deck-option active" data-deck="classic" type="button">
-                    <div class="deck-preview deck-preview-classic">A♠</div>
-                    <span>Классика</span>
-                  </button>
-                  <button class="deck-option" data-deck="fantasy" type="button">
-                    <div class="deck-preview deck-preview-fantasy"></div>
-                    <span>✨ Фэнтези</span>
-                  </button>
-                  <button class="deck-option" data-deck="inferno" type="button">
-                    <div class="deck-preview deck-preview-inferno"></div>
-                    <span>🔥 Инферно</span>
-                  </button>
-                </div>
+                <button id="btn-open-decks" class="btn btn-ghost deck-open-btn" type="button">
+                  <span>🎨 Колоды</span>
+                  <strong id="selected-deck-label">Классика ▾</strong>
+                </button>
               </div>
 
               <div class="primary-actions">
@@ -503,6 +492,34 @@
           <button id="btn-auth-submit" class="btn btn-gold btn-lg" type="submit" style="width: 100%;">Войти</button>
         </form>
         <p id="auth-hint" class="auth-hint"></p>
+      </div>
+    </div>
+
+    <!-- DECKS PICKER MODAL -->
+    <div id="decks-modal" class="modal-backdrop hidden">
+      <div class="modal-card decks-modal-card">
+        <div class="modal-header">
+          <h2>🎨 Выберите колоду карт</h2>
+          <button id="btn-close-decks" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div class="deck-picker deck-picker-grid">
+          <button class="deck-option active" data-deck="classic" type="button">
+            <div class="deck-preview deck-preview-classic">A♠</div>
+            <span>Классика</span>
+          </button>
+          <button class="deck-option" data-deck="fantasy" type="button">
+            <div class="deck-preview deck-preview-fantasy"></div>
+            <span>✨ Фэнтези</span>
+          </button>
+          <button class="deck-option" data-deck="inferno" type="button">
+            <div class="deck-preview deck-preview-inferno"></div>
+            <span>🔥 Инферно</span>
+          </button>
+          <button class="deck-option" data-deck="cartoon" type="button">
+            <div class="deck-preview deck-preview-cartoon"><span>K♥</span>👑</div>
+            <span>🎨 Мультяшная</span>
+          </button>
+        </div>
       </div>
     </div>
 

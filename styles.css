@@ -1463,3 +1463,78 @@ select option { background: #10241c; color: #fff; }
     height: 68px;
   }
 }
+
+/* === V11: Collapsible Decks Button/Modal + Cartoon 52-Card Deck === */
+.deck-open-btn {
+  width: 100%;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-color: rgba(234, 179, 8, 0.35);
+  background: rgba(0, 0, 0, 0.32);
+}
+.deck-open-btn strong {
+  color: var(--gold-light);
+}
+.decks-modal-card {
+  max-width: 440px;
+}
+.deck-picker-grid {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.deck-preview-cartoon {
+  background: #fbfbe3;
+  color: #dc2626;
+  border: 2px solid #d4d4aa;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 1.05rem;
+  gap: 2px;
+}
+
+/* Cartoon Card Styling */
+.card.cartoon-card {
+  background: #fbfbe3 !important;
+  border: 1.5px solid #cfcfac !important;
+  box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.45);
+}
+.cartoon-pips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cartoon-pip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 0.92rem;
+  line-height: 1;
+}
+.cartoon-ace-pip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 2.5rem;
+}
+.cartoon-court-svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 62%;
+  height: 62%;
+  pointer-events: none;
+}
+.card-back.cartoon-back {
+  background:
+    radial-gradient(circle at center, #facc15 0 12%, transparent 13%),
+    repeating-linear-gradient(45deg, #0284c7, #0284c7 7px, #0369a1 7px, #0369a1 14px);
+  border: 3px solid #fbfbe3;
+}
+@media (max-width: 640px) {
+  .cartoon-pip { font-size: 0.68rem; }
+  .cartoon-ace-pip { font-size: 1.7rem; }
+}
