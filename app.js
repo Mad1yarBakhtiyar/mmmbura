@@ -1832,10 +1832,7 @@
         illegal: canPlay && !isLegal,
         showPoints: false,
         dealDelayMs: animateDeal ? i * 75 : null,
-        onClick: (c) => {
-          if (gameState.phase === 'attack') dispatchMyAction({ type: 'durak_attack', cardId: c.id });
-          else if (gameState.phase === 'defend') dispatchMyAction({ type: 'durak_defend', cardId: c.id });
-        },
+        onClick: () => {}, // В Дураке карты только перетаскиваются — касание просто приоткрывает карту в руке!
       }));
     });
 
@@ -2186,7 +2183,7 @@
       else if (gameState.phase === 'attack') {
         const isNeighbor = gameState.turnSeatIdx !== gameState.attackerIdx;
         statusBanner.textContent = gameState.isMyTurn
-          ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол или кликните' : isNeighbor ? 'Вы сосед — можете подкинуть карту или нажать «✓ Бито»' : 'Подкиньте карту такого же номинала или нажмите «✓ Бито»')
+          ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол' : isNeighbor ? 'Вы сосед — перетащите карту чтобы подкинуть или нажмите «✓ Бито»' : 'Перетащите карту чтобы подкинуть или нажмите «✓ Бито»')
           : isNeighbor ? `Подкидывает сосед: ${activePlayer.name}…` : `Ходит ${activePlayer.name}…`;
       } else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? (gameState.me.canTransfer ? 'Отбивайтесь, нажмите «↪ Перевести» или «📥 Взять»' : 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»') : `Отбивается ${activePlayer.name}…`;
       else if (gameState.phase === 'bout_end') statusBanner.textContent = gameState.table.outcomeText || 'Заход завершён';
