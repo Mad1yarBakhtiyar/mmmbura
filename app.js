@@ -110,6 +110,8 @@
   const targetWinsSelect = $('target-wins');
   const turnTimeoutSelect = $('turn-timeout');
   const showScoreSelect = $('show-score');
+  const beatStyleSelect = $('beat-style-select');
+  const btnBeatStyle = $('btn-beat-style');
   const joinCodeInput = $('join-code-input');
 
   const dbModeBadge = $('db-mode-badge');
@@ -159,7 +161,9 @@
   const scoreTeam1Name = $('score-team1-name');
   const scoreTarget = $('score-target');
 
-  const opponentsRing = $('opponents-ring');
+  const seatZoneTop = $('seat-zone-top');
+  const seatZoneLeft = $('seat-zone-left');
+  const seatZoneRight = $('seat-zone-right');
   const centerDropZone = $('center-drop-zone');
   const discardDropZone = $('discard-drop-zone');
 
@@ -242,6 +246,7 @@
   let authMode = 'login';
   let selectedGameType = 'bura';
   let selectedDeckTheme = localStorage.getItem('bura_deck_theme') || 'classic';
+  let beatStyle = localStorage.getItem('bura_beat_style') || 'stack'; // 'stack' (сверху) | 'side' (рядом)
   let miniRatingGame = 'bura';
   let fullRatingGame = 'bura';
   let buraRatingSort = 'rating';
@@ -297,6 +302,12 @@
   }
   dbModeBadge.textContent = BuraAuth.isCloud ? '☁️ Supabase' : '💾 Локально';
   dbModeBadge.className = BuraAuth.isCloud ? 'badge badge-connected' : 'badge';
+
+  function syncBeatStyleUI() {
+    if (beatStyleSelect) beatStyleSelect.value = beatStyle;
+    if (btnBeatStyle) btnBeatStyle.textContent = beatStyle === 'stack' ? '🃏 Сверху' : '🃏 Рядом';
+  }
+  syncBeatStyleUI();
 
   function syncDeckPickerUI() {
     document.querySelectorAll('.deck-option').forEach((btn) => {
@@ -1823,12 +1834,18 @@
   }
 
   function renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal) {
-    opponentsRing.innerHTML = '';
+    seatZoneTop.innerHTML = '';
+    seatZoneLeft.innerHTML = '';
+    seatZoneRight.innerHTML = '';
+
     const seats = gameState.seats;
     const n = seats.length;
-
+    const opponents = [];
     for (let offset = 1; offset < n; offset++) {
-      const seat = seats[(gameState.mySeatIdx + offset) % n];
+      opponents.push(seats[(gameState.mySeatIdx + offset) % n]);
+    }
+
+    const buildSeatEl = (seat) => {
       const box = document.createElement('div');
       box.className = `opp-seat-card${seat.isTurn ? ' active-turn' : ''}${seat.folded || seat.out ? ' folded-seat' : ''}`;
 
@@ -1847,11 +1864,9 @@
       }
 
       let statsHtml = '';
-      if (isAzi) {
-        statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • 💥${seat.totalHitsTaken} уд.`;
-      } else if (isDurak) {
-        statsHtml = `Карт: <strong>${seat.handCount}</strong> • 🏆${seat.wins}`;
-      } else if (isBuraFfa) {
+      if (isAzi) statsHtml = `Взяток: <strong>${seat.tricksWon}/2</strong> • 🏆${seat.wins} • 💥${seat.totalHitsTaken}`;
+      else if (isDurak) statsHtml = `Карт: <strong>${seat.handCount}</strong> • 🏆${seat.wins}`;
+      else if (isBuraFfa) {
         const tm = gameState.teams[seat.teamIdx];
         statsHtml = `🏆${tm.wins} • Взяток: ${tm.tricksCount}`;
       } else {
@@ -1881,7 +1896,31 @@
         for (let i = 0; i < seat.handCount; i++) handWrap.appendChild(createCardBackElement({ dealDelayMs: animateDeal ? i * 80 : null }));
       }
       box.appendChild(handWrap);
-      opponentsRing.appendChild(box);
+      return box;
+    };
+
+    // Around-the-table placement: at most 1 player on top, others on left & right sides!
+    const count = opponents.length;
+    if (count === 1) {
+      seatZoneTop.appendChild(buildSeatEl(opponents[0]));
+    } else if (count === 2) {
+      seatZoneLeft.appendChild(buildSeatEl(opponents[0]));
+      seatZoneRight.appendChild(buildSeatEl(opponents[1]));
+    } else if (count === 3) {
+      seatZoneLeft.appendChild(buildSeatEl(opponents[0]));
+      seatZoneTop.appendChild(buildSeatEl(opponents[1]));
+      seatZoneRight.appendChild(buildSeatEl(opponents[2]));
+    } else if (count === 4) {
+      seatZoneLeft.appendChild(buildSeatEl(opponents[1]));
+      seatZoneLeft.appendChild(buildSeatEl(opponents[0]));
+      seatZoneTop.appendChild(buildSeatEl(opponents[2]));
+      seatZoneRight.appendChild(buildSeatEl(opponents[3]));
+    } else if (count >= 5) {
+      seatZoneLeft.appendChild(buildSeatEl(opponents[1]));
+      seatZoneLeft.appendChild(buildSeatEl(opponents[0]));
+      seatZoneTop.appendChild(buildSeatEl(opponents[2]));
+      seatZoneRight.appendChild(buildSeatEl(opponents[3]));
+      seatZoneRight.appendChild(buildSeatEl(opponents[4]));
     }
   }
 
@@ -1939,6 +1978,55 @@
       });
       group.appendChild(cw);
       tableCardsEl.appendChild(group);
+    }
+
+    // Bura table plays: support BOTH "stack" (сверху на карту) and "side" (рядом)!
+    if (beatStyle === 'stack' && plays.length >= 2) {
+      const firstPlay = plays[0];
+      const latestBeat = [...plays].reverse().find((p) => p.mode === 'beat' && p.pairing);
+      const wrap = document.createElement('div');
+      wrap.className = 'bura-stack-wrap';
+
+      if (latestBeat && latestBeat.pairing) {
+        latestBeat.pairing.forEach((pair, cardIdx) => {
+          const slot = document.createElement('div');
+          slot.className = 'table-card-slot bura-stack-pair';
+          if (isMyDefend) slot.dataset.targetIdx = String(cardIdx);
+          slot.appendChild(createCardElement(pair.atk, { trumpSuit: gameState.trumpSuit }));
+          const defEl = createCardElement(pair.def, { trumpSuit: gameState.trumpSuit, throwAnim: animateThrow });
+          defEl.classList.add('stacked-beat-card');
+          slot.appendChild(defEl);
+          if (isMyDefend && dragBeatMap.has(cardIdx)) {
+            const myStack = createCardElement(dragBeatMap.get(cardIdx), { trumpSuit: gameState.trumpSuit });
+            myStack.classList.add('stacked-beat-card');
+            slot.appendChild(myStack);
+          }
+          wrap.appendChild(slot);
+        });
+      } else if (firstPlay.cards) {
+        const lastPlay = plays[plays.length - 1];
+        firstPlay.cards.forEach((c, cardIdx) => {
+          const slot = document.createElement('div');
+          slot.className = 'table-card-slot bura-stack-pair';
+          if (isMyDefend) slot.dataset.targetIdx = String(cardIdx);
+          slot.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit }));
+          if (lastPlay.mode === 'discard') {
+            const topEl = lastPlay.cards
+              ? createCardElement(lastPlay.cards[cardIdx], { trumpSuit: gameState.trumpSuit, throwAnim: animateThrow })
+              : createCardBackElement({ throwAnim: animateThrow });
+            topEl.classList.add('stacked-beat-card');
+            slot.appendChild(topEl);
+          }
+          if (isMyDefend && dragBeatMap.has(cardIdx)) {
+            const myStack = createCardElement(dragBeatMap.get(cardIdx), { trumpSuit: gameState.trumpSuit });
+            myStack.classList.add('stacked-beat-card');
+            slot.appendChild(myStack);
+          }
+          wrap.appendChild(slot);
+        });
+      }
+      tableCardsEl.appendChild(wrap);
+      return;
     }
 
     plays.forEach((play, idx) => {
@@ -2458,6 +2546,23 @@
 
   btnLogout.addEventListener('click', async () => { await BuraAuth.logout(); activeFriend = null; showToast('Вы вышли из аккаунта'); await refreshUserAndLeaderboards(); });
   btnSound.addEventListener('click', () => { soundEnabled = !soundEnabled; localStorage.setItem('bura_sound', String(soundEnabled)); btnSound.textContent = soundEnabled ? '🔊' : '🔇'; if (soundEnabled) playTone(520, 0.08); });
+
+  if (beatStyleSelect) {
+    beatStyleSelect.addEventListener('change', () => {
+      beatStyle = beatStyleSelect.value === 'side' ? 'side' : 'stack';
+      localStorage.setItem('bura_beat_style', beatStyle);
+      syncBeatStyleUI();
+    });
+  }
+  if (btnBeatStyle) {
+    btnBeatStyle.addEventListener('click', () => {
+      beatStyle = beatStyle === 'stack' ? 'side' : 'stack';
+      localStorage.setItem('bura_beat_style', beatStyle);
+      syncBeatStyleUI();
+      if (gameState) renderGameTableCards(false);
+      showToast(beatStyle === 'stack' ? 'Вид отбоя: Сверху на карту' : 'Вид отбоя: Рядом друг с другом');
+    });
+  }
 
   const openRules = () => rulesModal.classList.remove('hidden');
   const closeRules = () => rulesModal.classList.add('hidden');

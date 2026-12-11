@@ -1362,3 +1362,104 @@ select option { background: #10241c; color: #fff; }
     transform: translateX(var(--fan-spread, 0px)) translateY(calc(var(--fan-y, 0px) - 24px)) rotate(0deg) scale(1.14) !important;
   }
 }
+
+/* === V10: Around-the-table Seating (1 Top + Left/Right Sides) & Beat-on-Top Pairs === */
+.seat-zone-top {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 12px;
+}
+.seat-zone-top:empty {
+  display: none;
+}
+.table-middle-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.seat-zone-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+.seat-zone-side:empty {
+  display: none;
+}
+.seat-zone-side .opp-seat-card {
+  min-width: 112px;
+  max-width: 148px;
+  padding: 6px 8px;
+}
+.seat-zone-side .opp-seat-header {
+  flex-direction: column;
+  text-align: center;
+  gap: 4px;
+}
+.seat-zone-side .player-name-row {
+  justify-content: center;
+  font-size: 0.8rem;
+}
+
+.bura-stack-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  padding-bottom: 14px;
+}
+.bura-stack-pair {
+  position: relative;
+  display: inline-flex;
+  margin-right: 10px;
+  margin-bottom: 12px;
+}
+.bura-stack-pair .card,
+.bura-stack-pair .card-back {
+  width: 72px;
+  height: 104px;
+}
+
+@media (max-width: 640px) {
+  .table-middle-grid {
+    gap: 4px;
+  }
+  .seat-zone-side {
+    gap: 8px;
+  }
+  .seat-zone-side .opp-seat-card {
+    min-width: 68px;
+    max-width: 78px;
+    padding: 4px 4px;
+  }
+  .seat-zone-side .char-avatar {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  .seat-zone-side .player-name-row {
+    font-size: 0.65rem;
+  }
+  .seat-zone-side .player-stats {
+    font-size: 0.62rem;
+  }
+  .seat-zone-side .opp-seat-hand {
+    min-height: 28px;
+    gap: 2px;
+  }
+  .seat-zone-side .opp-seat-hand .card-back,
+  .seat-zone-side .opp-seat-hand .card {
+    width: 18px;
+    height: 26px;
+    border-width: 1px;
+  }
+  .bura-stack-pair .card,
+  .bura-stack-pair .card-back {
+    width: 48px;
+    height: 68px;
+  }
+}

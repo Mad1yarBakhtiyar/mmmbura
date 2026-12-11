@@ -132,12 +132,21 @@
                 </div>
               </div>
 
-              <div id="show-score-group" class="form-group">
-                <label for="show-score">Подсчёт очков в Буре</label>
-                <select id="show-score">
-                  <option value="true" selected>Показывать свои очки</option>
-                  <option value="false">По памяти (хардкор)</option>
-                </select>
+              <div class="settings-row">
+                <div id="show-score-group" class="form-group">
+                  <label for="show-score">Подсчёт очков в Буре</label>
+                  <select id="show-score">
+                    <option value="true" selected>Показывать свои очки</option>
+                    <option value="false">По памяти (хардкор)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="beat-style-select">Как отображать отбой</label>
+                  <select id="beat-style-select">
+                    <option value="stack" selected>Сверху на карту</option>
+                    <option value="side">Рядом друг с другом</option>
+                  </select>
+                </div>
               </div>
 
               <!-- Deck Theme Picker -->
@@ -298,6 +307,7 @@
         </div>
 
         <div class="topbar-right">
+          <button id="btn-beat-style" class="btn btn-ghost btn-sm" type="button" title="Сменить вид отбоя">🃏 Сверху</button>
           <button id="btn-sound" class="btn btn-ghost btn-sm" type="button" title="Звук">🔊</button>
           <button id="btn-rules-game" class="btn btn-ghost btn-sm" type="button">Правила</button>
         </div>
@@ -322,38 +332,45 @@
             </div>
           </div>
 
-          <!-- Opponents Ring (dynamically renders 1 to 5 opponents smoothly!) -->
-          <div id="opponents-ring" class="opponents-ring"></div>
+          <!-- Top Opponent Seat (always at most 1 player on top!) -->
+          <div id="seat-zone-top" class="seat-zone-top"></div>
 
-          <!-- Center Play Zone -->
-          <div id="center-drop-zone" class="center-zone">
-            <div class="deck-area">
-              <div class="deck-stack" id="deck-stack">
-                <div id="trump-card-slot" class="trump-card-slot"></div>
-                <div id="deck-back" class="card-back deck-back">
-                  <span id="deck-count" class="deck-count">28</span>
+          <!-- Middle Area: Left Seats + Center Felt + Right Seats -->
+          <div class="table-middle-grid">
+            <div id="seat-zone-left" class="seat-zone-side"></div>
+
+            <!-- Center Play Zone -->
+            <div id="center-drop-zone" class="center-zone">
+              <div class="deck-area">
+                <div class="deck-stack" id="deck-stack">
+                  <div id="trump-card-slot" class="trump-card-slot"></div>
+                  <div id="deck-back" class="card-back deck-back">
+                    <span id="deck-count" class="deck-count">28</span>
+                  </div>
+                </div>
+                <div class="trump-label">
+                  Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
                 </div>
               </div>
-              <div class="trump-label">
-                Козырь: <span id="trump-suit-badge" class="trump-suit-badge">—</span>
+
+              <div class="trick-area">
+                <div id="dealer-banner" class="dealer-banner hidden">🎩 Дилер раздаёт карты…</div>
+                <div class="status-timer-wrap">
+                  <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
+                  <div id="turn-timer-box" class="turn-timer-box hidden">
+                    <span id="turn-timer-text">⏱ 20с</span>
+                    <div class="turn-timer-track"><div id="turn-timer-fill" class="turn-timer-fill"></div></div>
+                  </div>
+                </div>
+                <div id="table-cards" class="table-cards"></div>
+                <div id="discard-drop-zone" class="discard-drop-zone hidden">
+                  🙈 Перетащи сюда, чтобы скинуть втёмную
+                </div>
+                <div id="trick-outcome" class="trick-outcome hidden"></div>
               </div>
             </div>
 
-            <div class="trick-area">
-              <div id="dealer-banner" class="dealer-banner hidden">🎩 Дилер раздаёт карты…</div>
-              <div class="status-timer-wrap">
-                <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
-                <div id="turn-timer-box" class="turn-timer-box hidden">
-                  <span id="turn-timer-text">⏱ 20с</span>
-                  <div class="turn-timer-track"><div id="turn-timer-fill" class="turn-timer-fill"></div></div>
-                </div>
-              </div>
-              <div id="table-cards" class="table-cards"></div>
-              <div id="discard-drop-zone" class="discard-drop-zone hidden">
-                🙈 Перетащи сюда, чтобы скинуть втёмную
-              </div>
-              <div id="trick-outcome" class="trick-outcome hidden"></div>
-            </div>
+            <div id="seat-zone-right" class="seat-zone-side"></div>
           </div>
 
           <!-- Bottom Seat (Me) -->
