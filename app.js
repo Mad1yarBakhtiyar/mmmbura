@@ -176,6 +176,8 @@
   const trickOutcomeEl = $('trick-outcome');
 
   const btnAttack = $('btn-attack');
+  const btnDragDone = $('btn-drag-done');
+  const btnDragUndo = $('btn-drag-undo');
   const btnBeat = $('btn-beat');
   const btnDiscard = $('btn-discard');
   const btnDeclare31 = $('btn-declare-31');
@@ -258,6 +260,7 @@
   let gameState = null;
 
   let selectedCardIds = [];
+  let dragAttackCards = []; // Cards manually dragged onto table during Bura attack (confirmed with "Всё")
   let dragBeatMap = new Map(); // targetIdx -> card (for dragging cards directly onto opponent's cards!)
   let lastPhase = null;
   let lastDealSeq = 0;
@@ -753,6 +756,7 @@
     lastAziRecordedRound = 0;
     lastTurnKey = '';
     selectedCardIds = [];
+    dragAttackCards = [];
     dragBeatMap.clear();
     matchStatsRecorded = false;
     buraCountThisMatch = 0;
@@ -1020,6 +1024,7 @@
             localGame.declareBura(seatIdx);
             if (seatIdx === 0) buraCountThisMatch += 1;
             syncAuthoritativeState();
+            maybeScheduleBotTurn();
             break;
           case 'declare_31':
             localGame.declareWinOver60(seatIdx);
@@ -1070,6 +1075,7 @@
   }
 
   function dispatchMyAction(msg) {
+    dragAttackCards = [];
     dragBeatMap.clear();
     if (netMode === 'bot' || netMode === 'host') handleAuthoritativeAction(0, msg);
     else if (netMode === 'guest') {
@@ -1534,13 +1540,16 @@
 
         if (!isAzi && gameState.phase === 'attack') {
           if (elUnder && elUnder.closest('#center-drop-zone')) {
-            // If player already selected multiple cards of the same suit including this card, throw all of them!
-            if (selectedCardIds.includes(card.id) && selectedCardIds.length > 1) {
-              dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] });
+            if (dragAttackCards.length > 0 && dragAttackCards[0].suit !== card.suit) {
+              showToast('Можно бросать только карты одной масти! Нажмите «✓ Всё» или «↩ Вернуть».', true);
+              return;
+            }
+            if (!dragAttackCards.some((c) => c.id === card.id)) {
+              playThrowSound();
+              dragAttackCards.push(card);
               selectedCardIds = [];
-            } else {
-              dispatchMyAction({ type: 'attack', cardIds: [card.id] });
-              selectedCardIds = [];
+              renderGameTableCards(false);
+              renderBuraHandAndActions(false);
             }
           }
           return;
@@ -1615,7 +1624,10 @@
   }
 
   function renderBuraHandAndActions(animateDeal = false) {
-    const usedByDrag = new Set([...dragBeatMap.values()].map((c) => c.id));
+    const usedByDrag = new Set([
+      ...dragBeatMap.values().map((c) => c.id),
+      ...dragAttackCards.map((c) => c.id),
+    ]);
     const hand = (gameState.me.hand || []).filter((c) => !usedByDrag.has(c.id));
     const handIdSet = new Set(hand.map((c) => c.id));
     selectedCardIds = selectedCardIds.filter((id) => handIdSet.has(id));
@@ -1635,9 +1647,15 @@
 
     const isAttack = gameState.phase === 'attack' && gameState.isMyTurn;
     const isDefend = gameState.phase === 'defend' && gameState.isMyTurn;
+    const hasDraggedAttack = isAttack && dragAttackCards.length > 0;
 
     discardDropZone.classList.toggle('hidden', !isDefend);
-    btnAttack.classList.toggle('hidden', !isAttack);
+    btnAttack.classList.toggle('hidden', !isAttack || hasDraggedAttack);
+    btnDragDone.classList.toggle('hidden', !hasDraggedAttack);
+    btnDragUndo.classList.toggle('hidden', !hasDraggedAttack);
+    if (hasDraggedAttack) {
+      btnDragDone.textContent = `✓ Всё (${dragAttackCards.length})`;
+    }
     btnBeat.classList.toggle('hidden', !isDefend);
     btnDiscard.classList.toggle('hidden', !isDefend);
     btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
@@ -1689,6 +1707,8 @@
     });
 
     btnAttack.classList.add('hidden');
+    btnDragDone.classList.add('hidden');
+    btnDragUndo.classList.add('hidden');
     btnBeat.classList.add('hidden');
     btnDiscard.classList.add('hidden');
     btnDeclare31.classList.add('hidden');
@@ -1740,6 +1760,8 @@
     });
 
     btnAttack.classList.add('hidden');
+    btnDragDone.classList.add('hidden');
+    btnDragUndo.classList.add('hidden');
     btnBeat.classList.add('hidden');
     btnDiscard.classList.add('hidden');
     btnDeclare31.classList.add('hidden');
@@ -1851,6 +1873,20 @@
     // Bura table plays
     const plays = gameState.table.plays || [];
     const isMyDefend = gameState.phase === 'defend' && gameState.isMyTurn;
+
+    // Show cards manually dragged onto the table during Bura attack (before clicking "Всё")
+    if (gameState.phase === 'attack' && gameState.isMyTurn && dragAttackCards.length > 0) {
+      const group = document.createElement('div');
+      group.className = 'play-group winning-play';
+      group.innerHTML = '<div class="play-group-label">Ваш ход • тяните ещё этой масти или нажмите «Всё»</div>';
+      const cw = document.createElement('div');
+      cw.className = 'play-group-cards';
+      dragAttackCards.forEach((c, i) => {
+        cw.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, throwAnim: i === dragAttackCards.length - 1 }));
+      });
+      group.appendChild(cw);
+      tableCardsEl.appendChild(group);
+    }
 
     plays.forEach((play, idx) => {
       const isNewest = animateThrow && idx === plays.length - 1;
@@ -2059,7 +2095,7 @@
       lastPhase = gameState.phase;
     }
 
-    if (!gameState.isMyTurn) { selectedCardIds = []; dragBeatMap.clear(); }
+    if (!gameState.isMyTurn) { selectedCardIds = []; dragAttackCards = []; dragBeatMap.clear(); }
     if (isAzi) renderAziHandAndActions(animateDeal);
     else if (isDurak) renderDurakHandAndActions(animateDeal);
     else renderBuraHandAndActions(animateDeal);
@@ -2227,6 +2263,18 @@
   btnSendWinMeme.addEventListener('click', broadcastWinMeme);
 
   btnAttack.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'attack', cardIds: [...selectedCardIds] }); selectedCardIds = []; } });
+  btnDragDone.addEventListener('click', () => {
+    if (dragAttackCards.length === 0) return;
+    const ids = dragAttackCards.map((c) => c.id);
+    dragAttackCards = [];
+    selectedCardIds = [];
+    dispatchMyAction({ type: 'attack', cardIds: ids });
+  });
+  btnDragUndo.addEventListener('click', () => {
+    dragAttackCards = [];
+    renderGameTableCards(false);
+    renderBuraHandAndActions(false);
+  });
   btnBeat.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' }); selectedCardIds = []; } });
   btnDiscard.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' }); selectedCardIds = []; } });
   btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));

@@ -374,13 +374,20 @@
       if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
         throw new Error('Объявить Буру можно только на своём ходе');
       }
-      if (!hasBura(this.players[seatIdx].hand, this.trumpSuit, this.options.handSize)) {
+      const hand = this.players[seatIdx].hand;
+      if (!hasBura(hand, this.trumpSuit, this.options.handSize)) {
         throw new Error('Для Буры все карты на руках должны быть одной масти');
       }
+
+      // Throw all same-suit Bura cards onto the table & show Bura meme — game continues!
+      const allSameSuit = hand.every((c) => c.suit === hand[0].suit);
+      const buraCards = allSameSuit
+        ? hand
+        : hand.filter((c) => c.suit === this.trumpSuit);
+
       this.buraEventSeq += 1;
       this.buraEventBy = this.players[seatIdx].name;
-      const teamIdx = this.players[seatIdx].teamIdx;
-      this.finishRound(teamIdx, 'bura', `${this.players[seatIdx].name} объявил БУРУ (все карты одной масти)!`);
+      return this.attack(seatIdx, buraCards.map((c) => c.id));
     }
 
     declareWinOver60(seatIdx) {
