@@ -1,8 +1,15 @@
-// Authentic Подкидной Дурак (Durak) engine + AI Bot (36 cards, 2–6 players)
+// Authentic Durak engine + AI Bot
+// Supports: 24 / 36 / 52 card decks, Подкидной & Переводной modes, 2–6 players, and Neighbor throw-in!
 (function (global) {
   const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
-  const RANKS = ['6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-  const DURAK_STRENGTH = { '6': 0, '7': 1, '8': 2, '9': 3, '10': 4, J: 5, Q: 6, K: 7, A: 8 };
+  const RANKS_52 = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  const RANKS_36 = ['6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  const RANKS_24 = ['9', '10', 'J', 'Q', 'K', 'A'];
+
+  const DURAK_STRENGTH = {
+    '2': 0, '3': 1, '4': 2, '5': 3, '6': 4, '7': 5, '8': 6,
+    '9': 7, '10': 8, J: 9, Q: 10, K: 11, A: 12,
+  };
 
   function randomInt(max) {
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -13,10 +20,11 @@
     return Math.floor(Math.random() * max);
   }
 
-  function createDurakDeck() {
+  function createDurakDeck(deckSize = 36) {
+    const ranks = deckSize === 52 ? RANKS_52 : deckSize === 24 ? RANKS_24 : RANKS_36;
     const deck = [];
     for (const suit of SUITS) {
-      for (const rank of RANKS) {
+      for (const rank of ranks) {
         deck.push({ id: `${rank}_${suit}`, rank, suit, strength: DURAK_STRENGTH[rank], points: 0 });
       }
     }
@@ -36,11 +44,18 @@
 
   class DurakGame {
     constructor(options = {}) {
-      const playerCount = [2, 3, 4, 5, 6].includes(Number(options.playerCount)) ? Number(options.playerCount) : 2;
+      const deckSize = [24, 36, 52].includes(Number(options.deckSize)) ? Number(options.deckSize) : 36;
+      const maxPlayers = deckSize === 24 ? 4 : 6;
+      const reqPlayers = [2, 3, 4, 5, 6].includes(Number(options.playerCount)) ? Number(options.playerCount) : 2;
+      const playerCount = Math.min(reqPlayers, maxPlayers);
+      const durakMode = options.durakMode === 'perevodnoy' ? 'perevodnoy' : 'podkidnoy';
       const turnTimeoutSec = Math.min(40, Math.max(10, Number(options.turnTimeoutSec) || 20));
+
       this.options = {
         gameType: 'durak',
         playerCount,
+        deckSize,
+        durakMode, // 'podkidnoy' | 'perevodnoy'
         deckTheme: options.deckTheme || 'classic',
         turnTimeoutSec,
       };
@@ -53,7 +68,7 @@
           name: `Игрок ${i + 1}`,
           isBot: false,
           hand: [],
-          out: false, // true when player has emptied hand & won!
+          out: false,
           wins: 0,
         });
       }
@@ -66,6 +81,7 @@
       this.attackerIdx = 0;
       this.defenderIdx = 1;
       this.turnSeatIdx = 0;
+      this.passedThrowers = new Set();
       this.roundNumber = 0;
       this.dealSeq = 0;
       this.table = this.createEmptyTable();
@@ -103,6 +119,24 @@
       return fromSeat;
     }
 
+    // Neighbors of the defender who are allowed to throw in cards:
+    // Left neighbor = attackerIdx, Right neighbor = nextActiveSeat(defenderIdx) (if different)
+    getThrowerSeats() {
+      const list = [];
+      if (!this.players[this.attackerIdx].out && this.attackerIdx !== this.defenderIdx) {
+        list.push(this.attackerIdx);
+      }
+      const rightNeighbor = this.nextActiveSeat(this.defenderIdx);
+      if (
+        rightNeighbor !== this.defenderIdx &&
+        rightNeighbor !== this.attackerIdx &&
+        !this.players[rightNeighbor].out
+      ) {
+        list.push(rightNeighbor);
+      }
+      return list;
+    }
+
     startMatch() {
       for (const p of this.players) p.wins = 0;
       this.roundNumber = 0;
@@ -112,9 +146,10 @@
     startRound() {
       this.roundNumber += 1;
       this.dealSeq += 1;
-      this.deck = createDurakDeck();
+      this.deck = createDurakDeck(this.options.deckSize);
       this.discardPile = [];
       this.table = this.createEmptyTable();
+      this.passedThrowers.clear();
       this.lastRoundSummary = null;
 
       for (const p of this.players) {
@@ -131,7 +166,6 @@
       this.trumpCard = this.deck[0] || this.players[0].hand[0];
       this.trumpSuit = this.trumpCard.suit;
 
-      // Lowest trump card holder attacks first!
       let lowestSeat = 0;
       let lowestVal = 999;
       for (const p of this.players) {
@@ -164,21 +198,54 @@
       return res;
     }
 
-    canAttackOrThrowIn(seatIdx) {
+    canSeatThrowMore(seatIdx) {
       if (this.phase !== 'attack') return false;
-      if (seatIdx !== this.attackerIdx) return false;
       const defender = this.players[this.defenderIdx];
       const unbeatenCount = this.getUnbeatenIndices().length;
       if (this.table.pairs.length >= 6) return false;
       if (unbeatenCount >= defender.hand.length) return false;
-      return true;
+
+      if (this.table.pairs.length === 0) {
+        return seatIdx === this.attackerIdx && this.players[seatIdx].hand.length > 0;
+      }
+      if (!this.getThrowerSeats().includes(seatIdx)) return false;
+      if (this.passedThrowers.has(seatIdx)) return false;
+      const allowed = this.getAllowedThrowInRanks();
+      return this.players[seatIdx].hand.some((c) => allowed.has(c.rank));
+    }
+
+    canTransfer(seatIdx) {
+      if (this.options.durakMode !== 'perevodnoy') return false;
+      if (this.phase !== 'defend' || seatIdx !== this.defenderIdx) return false;
+      if (this.table.pairs.length === 0 || this.table.pairs.length >= 6) return false;
+      // Transfer only allowed when NO cards have been beaten yet!
+      if (this.table.pairs.some((p) => p.def !== null)) return false;
+
+      const nextDef = this.nextActiveSeat(this.defenderIdx);
+      if (nextDef === this.defenderIdx) return false;
+      // Next defender must have enough cards to beat all transferred cards
+      if (this.players[nextDef].hand.length < this.table.pairs.length + 1) return false;
+
+      const reqRank = this.table.pairs[0].atk.rank;
+      return this.players[seatIdx].hand.some((c) => c.rank === reqRank);
+    }
+
+    getTransferableCardIds(seatIdx) {
+      if (!this.canTransfer(seatIdx)) return [];
+      const reqRank = this.table.pairs[0].atk.rank;
+      return this.players[seatIdx].hand.filter((c) => c.rank === reqRank).map((c) => c.id);
     }
 
     attackCard(seatIdx, cardId) {
-      if (this.phase !== 'attack' || seatIdx !== this.attackerIdx) {
-        throw new Error('Сейчас не ваш ход в атаке');
+      if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
+        throw new Error('Сейчас не ваша очередь ходить/подкидывать');
       }
-      if (!this.canAttackOrThrowIn(seatIdx)) {
+      if (this.table.pairs.length === 0 && seatIdx !== this.attackerIdx) {
+        throw new Error('Первый ход делает атакующий');
+      }
+
+      const defender = this.players[this.defenderIdx];
+      if (this.table.pairs.length >= 6 || this.getUnbeatenIndices().length >= defender.hand.length) {
         throw new Error('Больше подкидывать нельзя — нажмите «Бито»');
       }
 
@@ -196,9 +263,33 @@
       p.hand = p.hand.filter((c) => c.id !== cardId);
       this.table.pairs.push({ atk: card, def: null });
       this.table.lastPlaySeq += 1;
+      this.passedThrowers.clear();
 
       this.phase = 'defend';
       this.turnSeatIdx = this.defenderIdx;
+    }
+
+    transferCard(seatIdx, cardId) {
+      if (!this.canTransfer(seatIdx)) {
+        throw new Error('Перевод сейчас невозможен');
+      }
+      const p = this.players[seatIdx];
+      const card = p.hand.find((c) => c.id === cardId);
+      if (!card || card.rank !== this.table.pairs[0].atk.rank) {
+        throw new Error('Для перевода нужна карта того же номинала!');
+      }
+
+      p.hand = p.hand.filter((c) => c.id !== cardId);
+      this.table.pairs.push({ atk: card, def: null });
+      this.table.lastPlaySeq += 1;
+      this.passedThrowers.clear();
+
+      // Shift attacker & defender clockwise!
+      const prevDef = this.defenderIdx;
+      this.attackerIdx = prevDef;
+      this.defenderIdx = this.nextActiveSeat(prevDef);
+      this.turnSeatIdx = this.defenderIdx;
+      this.phase = 'defend';
     }
 
     defendCard(seatIdx, cardId, targetIdx = null) {
@@ -214,7 +305,6 @@
 
       let idxToBeat = targetIdx;
       if (idxToBeat === null || idxToBeat === undefined || !this.table.pairs[idxToBeat] || this.table.pairs[idxToBeat].def) {
-        // Auto-find first unbeaten card that this card can beat
         idxToBeat = unbeaten.find((i) => canBeatDurak(card, this.table.pairs[i].atk, this.trumpSuit));
         if (idxToBeat === undefined) {
           throw new Error('Эта карта не бьёт карту на столе!');
@@ -228,31 +318,33 @@
       this.table.lastPlaySeq += 1;
 
       if (this.getUnbeatenIndices().length === 0) {
-        // Defender beat all cards! Check if defender emptied hand or max 6 reached
-        const defender = this.players[this.defenderIdx];
-        const attacker = this.players[this.attackerIdx];
-        const canThrowMore =
-          this.table.pairs.length < 6 &&
-          defender.hand.length > 0 &&
-          attacker.hand.some((c) => this.getAllowedThrowInRanks().has(c.rank));
-
-        if (!canThrowMore) {
-          this.resolveBout(false);
-        } else {
-          this.phase = 'attack';
-          this.turnSeatIdx = this.attackerIdx;
-        }
+        this.passedThrowers.clear();
+        this.advanceToNextThrowerOrBito();
       }
     }
 
+    advanceToNextThrowerOrBito() {
+      const throwers = this.getThrowerSeats();
+      this.phase = 'attack';
+      for (const s of throwers) {
+        if (this.canSeatThrowMore(s)) {
+          this.turnSeatIdx = s;
+          return;
+        }
+      }
+      // Nobody (neither left nor right neighbor) can throw in more -> automatic Бито!
+      this.resolveBout(false);
+    }
+
     bito(seatIdx) {
-      if (this.phase !== 'attack' || seatIdx !== this.attackerIdx) {
-        throw new Error('Только атакующий может сказать «Бито»');
+      if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
+        throw new Error('Сейчас не ваша очередь');
       }
       if (this.table.pairs.length === 0 || this.getUnbeatenIndices().length > 0) {
         throw new Error('Сначала все карты на столе должны быть побиты');
       }
-      this.resolveBout(false);
+      this.passedThrowers.add(seatIdx);
+      this.advanceToNextThrowerOrBito();
     }
 
     takeCards(seatIdx) {
@@ -286,7 +378,6 @@
       if (this.phase !== 'bout_end') return;
       const defenderTook = this.table.defenderTook;
 
-      // Draw up to 6 cards: attacker first, then other active players, defender LAST!
       const drawOrder = [this.attackerIdx];
       for (let step = 1; step < this.playerCount; step++) {
         const idx = (this.attackerIdx + step) % this.playerCount;
@@ -305,12 +396,9 @@
       }
       if (dealtAny) this.dealSeq += 1;
 
-      // Check who emptied their hand when deck is empty
       if (this.deck.length === 0) {
         for (const p of this.players) {
-          if (!p.out && p.hand.length === 0) {
-            p.out = true;
-          }
+          if (!p.out && p.hand.length === 0) p.out = true;
         }
       }
 
@@ -340,7 +428,6 @@
         return;
       }
 
-      // Next attacker: if defender took cards, defender skips and next active player attacks; else defender attacks!
       if (defenderTook) {
         this.attackerIdx = this.nextActiveSeat(this.defenderIdx);
       } else {
@@ -350,6 +437,7 @@
       }
       this.defenderIdx = this.nextActiveSeat(this.attackerIdx);
       this.turnSeatIdx = this.attackerIdx;
+      this.passedThrowers.clear();
       this.table = this.createEmptyTable();
       this.phase = 'attack';
     }
@@ -363,18 +451,20 @@
       const me = this.players[viewerIdx];
       const revealAll = this.phase === 'round_over';
       const allowedRanks = this.getAllowedThrowInRanks();
+      const transferableIds = this.getTransferableCardIds(viewerIdx);
+      const throwers = this.getThrowerSeats();
 
-      // Legal cards for viewer to play right now
       let legalCardIds = [];
-      if (this.phase === 'attack' && this.attackerIdx === viewerIdx && this.canAttackOrThrowIn(viewerIdx)) {
+      if (this.phase === 'attack' && this.turnSeatIdx === viewerIdx) {
         legalCardIds = this.table.pairs.length === 0
           ? me.hand.map((c) => c.id)
           : me.hand.filter((c) => allowedRanks.has(c.rank)).map((c) => c.id);
       } else if (this.phase === 'defend' && this.defenderIdx === viewerIdx) {
         const unbeaten = this.getUnbeatenIndices();
-        legalCardIds = me.hand
+        const beatIds = me.hand
           .filter((c) => unbeaten.some((i) => canBeatDurak(c, this.table.pairs[i].atk, this.trumpSuit)))
           .map((c) => c.id);
+        legalCardIds = [...new Set([...beatIds, ...transferableIds])];
       }
 
       return {
@@ -387,7 +477,7 @@
         attackerIdx: this.attackerIdx,
         defenderIdx: this.defenderIdx,
         turnSeatIdx: this.turnSeatIdx,
-        isMyTurn: (this.phase === 'attack' && this.attackerIdx === viewerIdx) || (this.phase === 'defend' && this.defenderIdx === viewerIdx),
+        isMyTurn: (this.phase === 'attack' || this.phase === 'defend') && this.turnSeatIdx === viewerIdx,
         deckCount: this.deck.length,
         discardCount: this.discardPile.length,
         trumpSuit: this.trumpSuit,
@@ -400,6 +490,7 @@
           wins: p.wins,
           isAttacker: p.seatIdx === this.attackerIdx,
           isDefender: p.seatIdx === this.defenderIdx,
+          isNeighborThrower: this.table.pairs.length > 0 && throwers.includes(p.seatIdx) && p.seatIdx !== this.attackerIdx,
           handCount: p.hand.length,
           hand: p.seatIdx === viewerIdx || revealAll ? p.hand : null,
           isTurn: (this.phase === 'attack' || this.phase === 'defend') && this.turnSeatIdx === p.seatIdx,
@@ -411,9 +502,11 @@
           out: me.out,
           wins: me.wins,
           legalCardIds,
+          transferableCardIds: transferableIds,
+          canTransfer: transferableIds.length > 0,
           canBito:
             this.phase === 'attack' &&
-            this.attackerIdx === viewerIdx &&
+            this.turnSeatIdx === viewerIdx &&
             this.table.pairs.length > 0 &&
             this.getUnbeatenIndices().length === 0,
           canTake: this.phase === 'defend' && this.defenderIdx === viewerIdx,
@@ -430,25 +523,24 @@
   }
 
   function cardCost(c, trumpSuit) {
-    return (c.suit === trumpSuit ? 20 : 0) + DURAK_STRENGTH[c.rank];
+    return (c.suit === trumpSuit ? 25 : 0) + DURAK_STRENGTH[c.rank];
   }
 
   function chooseDurakBotAction(game, seatIdx) {
     const p = game.players[seatIdx];
     if (p.out) return null;
 
-    if (game.phase === 'attack' && game.attackerIdx === seatIdx) {
+    if (game.phase === 'attack' && game.turnSeatIdx === seatIdx) {
       if (game.table.pairs.length === 0) {
         const sorted = [...p.hand].sort((a, b) => cardCost(a, game.trumpSuit) - cardCost(b, game.trumpSuit));
         return { action: 'durak_attack', cardId: sorted[0].id };
       }
 
-      if (game.canAttackOrThrowIn(seatIdx)) {
+      if (game.canSeatThrowMore(seatIdx)) {
         const allowed = game.getAllowedThrowInRanks();
         const candidates = p.hand
           .filter((c) => allowed.has(c.rank))
           .sort((a, b) => cardCost(a, game.trumpSuit) - cardCost(b, game.trumpSuit));
-        // Throw in non-trumps or low trumps when deck is almost empty
         if (candidates.length > 0 && (candidates[0].suit !== game.trumpSuit || game.deck.length <= 4)) {
           return { action: 'durak_attack', cardId: candidates[0].id };
         }
@@ -457,6 +549,15 @@
     }
 
     if (game.phase === 'defend' && game.defenderIdx === seatIdx) {
+      // In Переводной mode, prefer transferring with a non-trump matching rank!
+      if (game.canTransfer(seatIdx)) {
+        const transferIds = game.getTransferableCardIds(seatIdx);
+        const nonTrumpTransfer = p.hand.find((c) => transferIds.includes(c.id) && c.suit !== game.trumpSuit);
+        if (nonTrumpTransfer) {
+          return { action: 'durak_transfer', cardId: nonTrumpTransfer.id };
+        }
+      }
+
       const unbeaten = game.getUnbeatenIndices();
       if (unbeaten.length === 0) return null;
       const targetIdx = unbeaten[0];

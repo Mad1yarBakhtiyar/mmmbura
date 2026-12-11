@@ -105,9 +105,28 @@
                     <option value="6">6 игроков</option>
                   </select>
                 </div>
-                <div class="form-group">
+                <div id="azi-deck-info-group" class="form-group">
                   <label>Формат колоды</label>
                   <input id="multi-deck-info" type="text" value="27 карт (3 масти: ♥ ♦ ♠)" disabled />
+                </div>
+              </div>
+
+              <!-- Durak-specific settings: 24/36/52 deck + Podkidnoy / Perevodnoy -->
+              <div id="durak-settings-box" class="settings-row hidden">
+                <div class="form-group">
+                  <label for="durak-deck-size">Колода Дурака</label>
+                  <select id="durak-deck-size">
+                    <option value="24">24 карты (9–Т)</option>
+                    <option value="36" selected>36 карт (6–Т)</option>
+                    <option value="52">52 карты (2–Т)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="durak-mode">Режим Дурака</label>
+                  <select id="durak-mode">
+                    <option value="podkidnoy" selected>Подкидной (соседи подкидывают)</option>
+                    <option value="perevodnoy">Переводной (можно переводить!)</option>
+                  </select>
                 </div>
               </div>
 
@@ -385,6 +404,7 @@
               <button id="btn-declare-31" class="btn btn-gold hidden" type="button">🏆 Завершить (&gt;60 очк.)</button>
               <button id="btn-declare-bura" class="btn btn-bura hidden" type="button">🔥 БУРА!</button>
               <!-- Durak buttons -->
+              <button id="btn-durak-transfer" class="btn btn-gold hidden" type="button">↪ Перевести</button>
               <button id="btn-durak-bito" class="btn btn-success hidden" type="button">✓ Бито</button>
               <button id="btn-durak-take" class="btn btn-danger hidden" type="button">📥 Взять карты</button>
               <!-- Azi bidding buttons (Hits 3 -> 5..200) -->

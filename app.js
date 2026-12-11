@@ -7,7 +7,7 @@
   const BuraAuth = window.BuraAuth;
 
   const SUIT_SYMBOLS = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
-  const RANK_LABELS = { '6': '6', '7': '7', '8': '8', '9': '9', '10': '10', J: 'В', Q: 'Д', K: 'К', A: 'Т' };
+  const RANK_LABELS = { '2': '2', '3': '3', '4': '4', '5': '5', '6': '6', '7': '7', '8': '8', '9': '9', '10': '10', J: 'В', Q: 'Д', K: 'К', A: 'Т' };
   const ROOM_PREFIX = 'bura31-room-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -100,6 +100,10 @@
   const chooseGameDurak = $('choose-game-durak');
   const buraSettingsBox = $('bura-settings-box');
   const aziSettingsBox = $('azi-settings-box');
+  const aziDeckInfoGroup = $('azi-deck-info-group');
+  const durakSettingsBox = $('durak-settings-box');
+  const durakDeckSizeSelect = $('durak-deck-size');
+  const durakModeSelect = $('durak-mode');
   const multiDeckInfo = $('multi-deck-info');
   const showScoreGroup = $('show-score-group');
 
@@ -187,6 +191,7 @@
   const btnDiscard = $('btn-discard');
   const btnDeclare31 = $('btn-declare-31');
   const btnDeclareBura = $('btn-declare-bura');
+  const btnDurakTransfer = $('btn-durak-transfer');
   const btnDurakBito = $('btn-durak-bito');
   const btnDurakTake = $('btn-durak-take');
   const btnAziCall = $('btn-azi-call');
@@ -397,6 +402,8 @@
       return {
         gameType: 'durak',
         playerCount: Number(aziPlayersSelect.value) || 2,
+        deckSize: Number(durakDeckSizeSelect?.value) || 36,
+        durakMode: durakModeSelect?.value === 'perevodnoy' ? 'perevodnoy' : 'podkidnoy',
         deckTheme: selectedDeckTheme,
         turnTimeoutSec,
       };
@@ -491,6 +498,7 @@
         const dec = chooseDurakBotAction(localGame, seatIdx);
         if (dec) {
           if (dec.action === 'durak_attack') localGame.attackCard(seatIdx, dec.cardId);
+          else if (dec.action === 'durak_transfer') localGame.transferCard(seatIdx, dec.cardId);
           else if (dec.action === 'durak_defend') localGame.defendCard(seatIdx, dec.cardId, dec.targetIdx);
           else if (dec.action === 'durak_bito') localGame.bito(seatIdx);
           else if (dec.action === 'durak_take') localGame.takeCards(seatIdx);
@@ -943,6 +951,7 @@
           const dec = chooseDurakBotAction(localGame, seatIdx);
           if (!dec) return;
           if (dec.action === 'durak_attack') localGame.attackCard(seatIdx, dec.cardId);
+          else if (dec.action === 'durak_transfer') localGame.transferCard(seatIdx, dec.cardId);
           else if (dec.action === 'durak_defend') localGame.defendCard(seatIdx, dec.cardId, dec.targetIdx);
           else if (dec.action === 'durak_bito') localGame.bito(seatIdx);
           else if (dec.action === 'durak_take') localGame.takeCards(seatIdx);
@@ -994,6 +1003,11 @@
         switch (msg.type) {
           case 'durak_attack':
             localGame.attackCard(seatIdx, msg.cardId);
+            syncAuthoritativeState();
+            maybeScheduleBotTurn();
+            break;
+          case 'durak_transfer':
+            localGame.transferCard(seatIdx, msg.cardId);
             syncAuthoritativeState();
             maybeScheduleBotTurn();
             break;
@@ -1546,7 +1560,14 @@
             playSlamSound();
             dispatchMyAction({ type: 'durak_defend', cardId: card.id, targetIdx: hoveredSlot.targetIdx });
           } else if (elUnder && elUnder.closest('#center-drop-zone')) {
-            dispatchMyAction({ type: 'durak_defend', cardId: card.id });
+            // If dropped on empty table area with a transferable card in Переводной mode -> Transfer!
+            const canTr = (gameState.me.transferableCardIds || []).includes(card.id);
+            if (canTr) {
+              playSlamSound();
+              dispatchMyAction({ type: 'durak_transfer', cardId: card.id });
+            } else {
+              dispatchMyAction({ type: 'durak_defend', cardId: card.id });
+            }
           }
           return;
         }
@@ -1715,6 +1736,7 @@
     btnDiscard.classList.toggle('hidden', !isDefend);
     btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
     btnDeclareBura.classList.toggle('hidden', !gameState.me.canDeclareBura);
+    btnDurakTransfer.classList.add('hidden');
     btnDurakBito.classList.add('hidden');
     btnDurakTake.classList.add('hidden');
     btnAziCall.classList.add('hidden');
@@ -1769,6 +1791,7 @@
     btnDiscard.classList.add('hidden');
     btnDeclare31.classList.add('hidden');
     btnDeclareBura.classList.add('hidden');
+    btnDurakTransfer.classList.add('hidden');
     btnDurakBito.classList.add('hidden');
     btnDurakTake.classList.add('hidden');
 
@@ -1828,6 +1851,7 @@
     btnAziFold.classList.add('hidden');
     applyHandFan();
 
+    btnDurakTransfer.classList.toggle('hidden', !gameState.me.canTransfer);
     btnDurakBito.classList.toggle('hidden', !gameState.me.canBito);
     btnDurakTake.classList.toggle('hidden', !gameState.me.canTake);
     applyHandFan();
@@ -2091,7 +2115,7 @@
     const modeLabel = isAzi
       ? `АЗИ • ${gameState.options.playerCount} чел.`
       : isDurak
-      ? `ДУРАК • ${gameState.options.playerCount} чел.`
+      ? `ДУРАК (${gameState.options.durakMode === 'perevodnoy' ? 'Переводной' : 'Подкидной'}, ${gameState.options.deckSize || 36} карт)`
       : `БУРА ${isBura2v2 ? '2×2' : isBuraFfa ? '4 сам за себя' : '1×1'} • ${gameState.options.handSize} карт`;
     modePill.textContent = `${modeLabel} • ${deckName} • ⏱${gameState.options.turnTimeoutSec || 20}с`;
 
@@ -2159,8 +2183,12 @@
     statusBanner.classList.toggle('my-turn', gameState.isMyTurn);
     if (isDurak) {
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
-      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол или кликните' : 'Подкиньте карту такого же номинала или нажмите «✓ Бито»') : `Ходит ${activePlayer.name}…`;
-      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»' : `Отбивается ${activePlayer.name}…`;
+      else if (gameState.phase === 'attack') {
+        const isNeighbor = gameState.turnSeatIdx !== gameState.attackerIdx;
+        statusBanner.textContent = gameState.isMyTurn
+          ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол или кликните' : isNeighbor ? 'Вы сосед — можете подкинуть карту или нажать «✓ Бито»' : 'Подкиньте карту такого же номинала или нажмите «✓ Бито»')
+          : isNeighbor ? `Подкидывает сосед: ${activePlayer.name}…` : `Ходит ${activePlayer.name}…`;
+      } else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? (gameState.me.canTransfer ? 'Отбивайтесь, нажмите «↪ Перевести» или «📥 Взять»' : 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»') : `Отбивается ${activePlayer.name}…`;
       else if (gameState.phase === 'bout_end') statusBanner.textContent = gameState.table.outcomeText || 'Заход завершён';
       else statusBanner.textContent = 'Игра завершена';
 
@@ -2375,10 +2403,9 @@
     chooseGameDurak.classList.toggle('active', gType === 'durak');
     buraSettingsBox.classList.toggle('hidden', gType !== 'bura');
     aziSettingsBox.classList.toggle('hidden', gType === 'bura');
+    if (aziDeckInfoGroup) aziDeckInfoGroup.classList.toggle('hidden', gType !== 'azi');
+    if (durakSettingsBox) durakSettingsBox.classList.toggle('hidden', gType !== 'durak');
     showScoreGroup.classList.toggle('hidden', gType !== 'bura');
-    if (multiDeckInfo) {
-      multiDeckInfo.value = gType === 'durak' ? '36 карт (Подкидной, по 6 карт)' : '27 карт (3 масти: ♥ ♦ ♠)';
-    }
   }
   chooseGameBura.addEventListener('click', () => selectGameTypeUI('bura'));
   chooseGameAzi.addEventListener('click', () => selectGameTypeUI('azi'));
@@ -2421,6 +2448,10 @@
   btnDiscard.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' }); selectedCardIds = []; } });
   btnDeclare31.addEventListener('click', () => dispatchMyAction({ type: 'declare_31' }));
   btnDeclareBura.addEventListener('click', () => dispatchMyAction({ type: 'declare_bura' }));
+  btnDurakTransfer.addEventListener('click', () => {
+    const trIds = gameState?.me?.transferableCardIds || [];
+    if (trIds.length > 0) dispatchMyAction({ type: 'durak_transfer', cardId: trIds[0] });
+  });
   btnDurakBito.addEventListener('click', () => dispatchMyAction({ type: 'durak_bito' }));
   btnDurakTake.addEventListener('click', () => dispatchMyAction({ type: 'durak_take' }));
   btnAziCall.addEventListener('click', () => dispatchMyAction({ type: 'azi_bid', bidAction: 'call' }));

@@ -172,27 +172,69 @@ const durakCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bu
 vm.runInNewContext(durakCode, sandbox);
 const { DurakGame, chooseDurakBotAction } = sandbox.DurakCore;
 
-for (const playerCount of [2, 3, 4, 5, 6]) {
-  const dg = new DurakGame({ playerCount, deckTheme: 'fantasy' });
-  for (let i = 0; i < playerCount; i++) {
-    dg.setPlayer(i, { id: `db${i}`, name: `Бот ${i + 1}`, isBot: true });
-  }
-  dg.startMatch();
-  let steps = 0;
-  while (dg.phase !== 'round_over' && steps < 600) {
-    steps++;
-    if (dg.phase === 'attack' || dg.phase === 'defend') {
-      const seat = dg.turnSeatIdx;
-      const act = chooseDurakBotAction(dg, seat);
-      assert.ok(act, `Durak bot action required (${playerCount}p)`);
-      if (act.action === 'durak_attack') dg.attackCard(seat, act.cardId);
-      else if (act.action === 'durak_defend') dg.defendCard(seat, act.cardId, act.targetIdx);
-      else if (act.action === 'durak_bito') dg.bito(seat);
-      else if (act.action === 'durak_take') dg.takeCards(seat);
-    } else if (dg.phase === 'bout_end') {
-      dg.advanceAfterBout();
+for (const deckSize of [24, 36, 52]) {
+  for (const durakMode of ['podkidnoy', 'perevodnoy']) {
+    const playerCount = deckSize === 24 ? 3 : 4;
+    const dg = new DurakGame({ playerCount, deckSize, durakMode, deckTheme: 'fantasy' });
+    for (let i = 0; i < playerCount; i++) {
+      dg.setPlayer(i, { id: `db${i}`, name: `Бот ${i + 1}`, isBot: true });
     }
+    dg.startMatch();
+    let steps = 0;
+    while (dg.phase !== 'round_over' && steps < 900) {
+      steps++;
+      if (dg.phase === 'attack' || dg.phase === 'defend') {
+        const seat = dg.turnSeatIdx;
+        const act = chooseDurakBotAction(dg, seat);
+        assert.ok(act, `Durak bot action required (${deckSize}/${durakMode})`);
+        if (act.action === 'durak_attack') dg.attackCard(seat, act.cardId);
+        else if (act.action === 'durak_transfer') dg.transferCard(seat, act.cardId);
+        else if (act.action === 'durak_defend') dg.defendCard(seat, act.cardId, act.targetIdx);
+        else if (act.action === 'durak_bito') dg.bito(seat);
+        else if (act.action === 'durak_take') dg.takeCards(seat);
+      } else if (dg.phase === 'bout_end') {
+        dg.advanceAfterBout();
+      }
+    }
+    assert.equal(dg.phase, 'round_over', `Durak must finish for ${deckSize} cards / ${durakMode}`);
+    console.log(`✅ ДУРАК (${deckSize} карт, ${durakMode}, ${playerCount} чел.): завершён за ${steps} шагов`);
   }
-  assert.equal(dg.phase, 'round_over', `Durak round must finish for ${playerCount} players`);
-  console.log(`✅ ДУРАК (${playerCount} игрока, Подкидной): партия завершена за ${steps} шагов`);
 }
+
+// 9. Explicit test for Transfer (Перевод) and Right Neighbor Throw-In (Соседи подкидывают)
+const dgTr = new DurakGame({ playerCount: 3, deckSize: 36, durakMode: 'perevodnoy' });
+dgTr.setPlayer(0, { id: 'p0', name: 'Алиса' });
+dgTr.setPlayer(1, { id: 'p1', name: 'Боб' });
+dgTr.setPlayer(2, { id: 'p2', name: 'Кайрат' });
+dgTr.startRound();
+dgTr.attackerIdx = 0; dgTr.defenderIdx = 1; dgTr.turnSeatIdx = 0; dgTr.trumpSuit = 'spades';
+dgTr.players[0].hand = [{ id: '9_hearts', rank: '9', suit: 'hearts' }, { id: 'K_clubs', rank: 'K', suit: 'clubs' }];
+dgTr.players[1].hand = [{ id: '9_diamonds', rank: '9', suit: 'diamonds' }, { id: 'A_hearts', rank: 'A', suit: 'hearts' }];
+dgTr.players[2].hand = [{ id: '10_hearts', rank: '10', suit: 'hearts' }, { id: '10_diamonds', rank: '10', suit: 'diamonds' }, { id: 'J_clubs', rank: 'J', suit: 'clubs' }];
+dgTr.attackCard(0, '9_hearts');
+assert.equal(dgTr.canTransfer(1), true, 'Игрок 1 должен иметь право перевести девяткой');
+dgTr.transferCard(1, '9_diamonds');
+assert.equal(dgTr.attackerIdx, 1, 'После перевода атакующим становится игрок 1');
+assert.equal(dgTr.defenderIdx, 2, 'После перевода отбивающимся становится игрок 2');
+assert.equal(dgTr.table.pairs.length, 2, 'На столе должно быть 2 непобитых девятки');
+console.log('✅ Переводной Дурак (перевод на соседа): OK');
+
+// Right neighbor throw-in test
+const dgNb = new DurakGame({ playerCount: 3, deckSize: 36, durakMode: 'podkidnoy' });
+dgNb.setPlayer(0, { id: 'p0', name: 'Алиса' });
+dgNb.setPlayer(1, { id: 'p1', name: 'Боб' });
+dgNb.setPlayer(2, { id: 'p2', name: 'Кайрат' });
+dgNb.startRound();
+dgNb.attackerIdx = 0; dgNb.defenderIdx = 1; dgNb.turnSeatIdx = 0; dgNb.trumpSuit = 'spades';
+dgNb.players[0].hand = [{ id: '8_hearts', rank: '8', suit: 'hearts' }, { id: 'K_clubs', rank: 'K', suit: 'clubs' }];
+dgNb.players[1].hand = [{ id: '10_hearts', rank: '10', suit: 'hearts' }, { id: 'Q_clubs', rank: 'Q', suit: 'clubs' }];
+dgNb.players[2].hand = [{ id: '8_clubs', rank: '8', suit: 'clubs' }, { id: 'J_diamonds', rank: 'J', suit: 'diamonds' }];
+dgNb.attackCard(0, '8_hearts');
+dgNb.defendCard(1, '10_hearts', 0);
+// Player 0 has no matching rank (only K_clubs), so turn automatically passes to RIGHT NEIGHBOR (seat 2, who has 8_clubs)!
+assert.equal(dgNb.phase, 'attack');
+assert.equal(dgNb.turnSeatIdx, 2, 'Очередь подкидывания должна перейти к соседу справа (Игрок 2)!');
+dgNb.attackCard(2, '8_clubs');
+assert.equal(dgNb.phase, 'defend');
+assert.equal(dgNb.table.pairs.length, 2);
+console.log('✅ Подкидывание от соседей (сосед справа подкинул 8♣): OK');
