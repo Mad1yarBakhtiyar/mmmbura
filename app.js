@@ -3,7 +3,7 @@
   const { AziGame, chooseAziBotAction } = window.AziCore;
   const { DurakGame, chooseDurakBotAction, canBeatDurak } = window.DurakCore;
   const { applyCardSprite, applyBackSprite, renderCartoonCard, DECK_THEMES } = window.BuraDecks;
-  const { getAvatarSvg } = window.BuraAvatars;
+  const { CHARACTERS, getAvatarSvg } = window.BuraAvatars;
   const BuraAuth = window.BuraAuth;
 
   const SUIT_SYMBOLS = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
@@ -168,6 +168,7 @@
   const seatZoneTop = $('seat-zone-top');
   const seatZoneLeft = $('seat-zone-left');
   const seatZoneRight = $('seat-zone-right');
+  const feltTableEl = $('felt-table');
   const centerDropZone = $('center-drop-zone');
   const discardDropZone = $('discard-drop-zone');
 
@@ -244,7 +245,13 @@
 
   const rulesModal = $('rules-modal');
   const decksModal = $('decks-modal');
+  const tablesModal = $('tables-modal');
+  const avatarsModal = $('avatars-modal');
+  const avatarPickerGrid = $('avatar-picker-grid');
   const selectedDeckLabel = $('selected-deck-label');
+  const selectedTableLabel = $('selected-table-label');
+  const selectedAvatarLabel = $('selected-avatar-label');
+  const vfxLayer = $('vfx-layer');
   const btnSound = $('btn-sound');
   const toastContainer = $('toast-container');
 
@@ -253,6 +260,9 @@
   let authMode = 'login';
   let selectedGameType = 'bura';
   let selectedDeckTheme = localStorage.getItem('bura_deck_theme') || 'classic';
+  let selectedTableTheme = localStorage.getItem('bura_table_theme') || 'emerald';
+  let selectedAvatarIdx = Number(localStorage.getItem('bura_avatar_idx')) || 0;
+  let seatAvatarMap = {}; // seatIdx -> avatarIdx
   let beatStyle = localStorage.getItem('bura_beat_style') || 'stack'; // 'stack' (сверху) | 'side' (рядом)
   let miniRatingGame = 'bura';
   let fullRatingGame = 'bura';
@@ -315,6 +325,93 @@
     if (btnBeatStyle) btnBeatStyle.textContent = beatStyle === 'stack' ? '🃏 Сверху' : '🃏 Рядом';
   }
   syncBeatStyleUI();
+
+  const TABLE_THEME_NAMES = { emerald: 'Изумруд', ruby: 'Рубин', neon: 'Неон' };
+
+  function syncTableThemeUI() {
+    if (feltTableEl) feltTableEl.dataset.tableTheme = selectedTableTheme;
+    document.querySelectorAll('.table-theme-option').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tableTheme === selectedTableTheme);
+    });
+    if (selectedTableLabel) selectedTableLabel.textContent = `${TABLE_THEME_NAMES[selectedTableTheme] || 'Изумруд'} ▾`;
+  }
+  syncTableThemeUI();
+
+  function renderAvatarPicker() {
+    if (!avatarPickerGrid) return;
+    avatarPickerGrid.innerHTML = '';
+    CHARACTERS.forEach((ch, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `avatar-option${idx === selectedAvatarIdx ? ' active' : ''}`;
+      btn.innerHTML = `<div class="char-avatar">${ch.svg}</div><span>${escapeHtml(ch.title)}</span>`;
+      btn.addEventListener('click', () => {
+        selectedAvatarIdx = idx;
+        localStorage.setItem('bura_avatar_idx', String(idx));
+        renderAvatarPicker();
+        avatarsModal?.classList.add('hidden');
+        showToast(`Выбран персонаж: ${ch.title}`);
+      });
+      avatarPickerGrid.appendChild(btn);
+    });
+    if (selectedAvatarLabel) {
+      selectedAvatarLabel.textContent = `${CHARACTERS[selectedAvatarIdx]?.title.split(' ')[0] || 'Дон'} ▾`;
+    }
+  }
+  renderAvatarPicker();
+
+  // --- VFX Helpers (Confetti, Floating +Points, Flying Emotes) ---
+  function spawnConfetti() {
+    if (!vfxLayer) return;
+    const colors = ['#fde047', '#f97316', '#22c55e', '#38bdf8', '#ec4899', '#a855f7'];
+    for (let i = 0; i < 38; i++) {
+      const p = document.createElement('div');
+      p.className = 'confetti-piece';
+      p.style.left = `${Math.random() * 100}%`;
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = `${(Math.random() * 0.55).toFixed(2)}s`;
+      p.style.animationDuration = `${(1.8 + Math.random() * 1.1).toFixed(2)}s`;
+      vfxLayer.appendChild(p);
+      setTimeout(() => p.remove(), 3200);
+    }
+  }
+
+  function spawnFloatingPoints(pts) {
+    if (!vfxLayer || !pts || pts <= 0) return;
+    const el = document.createElement('div');
+    el.className = 'floating-pts';
+    el.textContent = `+${pts} очк.!`;
+    vfxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+
+  function spawnFlyingEmote(emoji, fromName) {
+    if (!vfxLayer) return;
+    const el = document.createElement('div');
+    el.className = 'flying-emote';
+    el.innerHTML = `<span>${escapeHtml(emoji)}</span><small>${escapeHtml(fromName || '')}</small>`;
+    vfxLayer.appendChild(el);
+    playTone(540, 0.06, 'sine', 0.05);
+    setTimeout(() => el.remove(), 2200);
+  }
+
+  function sendEmoteBurst(emoji) {
+    const fromName = gameState?.me?.name || getPlayerName();
+    spawnFlyingEmote(emoji, fromName);
+    if (netMode === 'host') {
+      for (const c of hostConns.values()) if (c.open) c.send({ type: 'emote_burst', emoji, fromName });
+    } else if (netMode === 'guest' && guestConn && guestConn.open) {
+      guestConn.send({ type: 'emote_burst', emoji, fromName });
+    }
+  }
+
+  function getSeatAvatar(seatIdx) {
+    if (gameState && seatIdx === gameState.mySeatIdx) return getAvatarSvg(selectedAvatarIdx);
+    if (seatAvatarMap[seatIdx] !== undefined) return getAvatarSvg(seatAvatarMap[seatIdx]);
+    // Ensure opponent doesn't accidentally look identical to player!
+    const fallbackIdx = seatIdx === selectedAvatarIdx ? (seatIdx + 1) % CHARACTERS.length : seatIdx;
+    return getAvatarSvg(fallbackIdx);
+  }
 
   function syncDeckPickerUI() {
     document.querySelectorAll('.deck-option').forEach((btn) => {
@@ -770,6 +867,7 @@
     if (peer) { try { peer.destroy(); } catch {} peer = null; }
     localGame = null;
     lobbySeats = [];
+    seatAvatarMap = {};
     myWaitingSeatIdx = 0;
     pendingPartnerReq = null;
     currentRoomCode = null;
@@ -1208,6 +1306,7 @@
         const curSeat = seatMeta.seatIdx;
         if (data.type === 'hello') {
           const gName = String(data.name || 'Друг').trim().slice(0, 20) || 'Друг';
+          if (typeof data.avatarIdx === 'number') seatAvatarMap[curSeat] = data.avatarIdx;
           lobbySeats[curSeat].name = gName;
           localGame.setPlayer(curSeat, { id: `guest_${curSeat}`, name: gName, isBot: false });
           showToast(`${gName} зашёл за стол!`);
@@ -1217,6 +1316,11 @@
             localGame.startMatch();
             syncAuthoritativeState();
             maybeScheduleBotTurn();
+          }
+        } else if (data.type === 'emote_burst') {
+          spawnFlyingEmote(data.emoji, data.fromName);
+          for (const [otherSeat, c] of hostConns.entries()) {
+            if (otherSeat !== curSeat && c.open) c.send(data);
           }
         } else if (data.type === 'partner_request' || data.type === 'partner_accept' || data.type === 'partner_decline') {
           handlePartnerMessage(curSeat, data);
@@ -1303,7 +1407,7 @@
 
     peer.on('open', () => {
       guestConn = peer.connect(ROOM_PREFIX + code, { reliable: true });
-      guestConn.on('open', () => { clearTimeout(connectTimeout); guestConn.send({ type: 'hello', name: getPlayerName() }); });
+      guestConn.on('open', () => { clearTimeout(connectTimeout); guestConn.send({ type: 'hello', name: getPlayerName(), avatarIdx: selectedAvatarIdx }); });
       guestConn.on('data', (data) => {
         if (!data || typeof data !== 'object') return;
         if (data.type === 'waiting_roster') {
@@ -1318,6 +1422,8 @@
           gameState = data.state;
           activeGameType = gameState.gameType || 'bura';
           renderGame();
+        } else if (data.type === 'emote_burst') {
+          spawnFlyingEmote(data.emoji, data.fromName);
         } else if (data.type === 'meme_broadcast') {
           showMemeOverlay(data.meme, `😈 ${data.fromName} передаёт привет!`);
         } else if (data.type === 'rematch_waiting') {
@@ -1908,7 +2014,7 @@
 
       box.innerHTML = `
         <div class="opp-seat-header">
-          <div class="char-avatar">${getAvatarSvg(seat.seatIdx)}</div>
+          <div class="char-avatar">${getSeatAvatar(seat.seatIdx)}</div>
           <div>
             <div class="player-name-row">
               <span>${escapeHtml(seat.name)}</span>
@@ -2163,7 +2269,8 @@
 
     renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal);
 
-    if (myAvatarEl) myAvatarEl.innerHTML = getAvatarSvg(gameState.mySeatIdx);
+    if (myAvatarEl) myAvatarEl.innerHTML = getSeatAvatar(gameState.mySeatIdx);
+    if (feltTableEl) feltTableEl.classList.toggle('my-turn-glow', Boolean(gameState.isMyTurn));
     myNameEl.textContent = gameState.me.name;
     myTeamBadge.classList.toggle('hidden', !isBura2v2);
     myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);
@@ -2238,7 +2345,12 @@
     if (lastPhase !== gameState.phase) {
       if (gameState.phase === 'trick_result') {
         const wonTrick = isAzi ? gameState.table.trickWinnerSeat === gameState.mySeatIdx : gameState.table.trickWinnerTeam === gameState.myTeamIdx;
-        if (wonTrick) playWinSound();
+        if (wonTrick) {
+          playWinSound();
+          if (!isAzi && !isDurak && gameState.table.trickPoints > 0) {
+            spawnFloatingPoints(gameState.table.trickPoints);
+          }
+        }
       }
       if (gameState.phase === 'round_over' || gameState.phase === 'match_over') {
         winMemeSentForRound = false;
@@ -2248,7 +2360,10 @@
           : isAzi
           ? sum?.winnerSeatIdx === gameState.mySeatIdx
           : sum?.winnerTeamIdx === gameState.myTeamIdx;
-        if (wonRound) playWinSound();
+        if (wonRound) {
+          playWinSound();
+          spawnConfetti();
+        }
         else if (sum && (isDurak ? sum.durakSeatIdx === gameState.mySeatIdx : isAzi ? sum.winnerSeatIdx !== null : sum.winnerTeamIdx !== null)) playLoseSound();
 
         if (isAzi && sum && !sum.isAziTie && gameState.roundNumber > lastAziRecordedRound && !gameState.me.spectating) {
@@ -2422,6 +2537,27 @@
   $('btn-open-decks')?.addEventListener('click', () => decksModal?.classList.remove('hidden'));
   $('btn-close-decks')?.addEventListener('click', () => decksModal?.classList.add('hidden'));
   decksModal?.addEventListener('click', (e) => { if (e.target === decksModal) decksModal.classList.add('hidden'); });
+
+  $('btn-open-tables')?.addEventListener('click', () => tablesModal?.classList.remove('hidden'));
+  $('btn-close-tables')?.addEventListener('click', () => tablesModal?.classList.add('hidden'));
+  tablesModal?.addEventListener('click', (e) => { if (e.target === tablesModal) tablesModal.classList.add('hidden'); });
+  document.querySelectorAll('.table-theme-option').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedTableTheme = btn.dataset.tableTheme;
+      localStorage.setItem('bura_table_theme', selectedTableTheme);
+      syncTableThemeUI();
+      tablesModal?.classList.add('hidden');
+      showToast(`Тема стола: ${TABLE_THEME_NAMES[selectedTableTheme] || selectedTableTheme}`);
+    });
+  });
+
+  $('btn-open-avatars')?.addEventListener('click', () => { renderAvatarPicker(); avatarsModal?.classList.remove('hidden'); });
+  $('btn-close-avatars')?.addEventListener('click', () => avatarsModal?.classList.add('hidden'));
+  avatarsModal?.addEventListener('click', (e) => { if (e.target === avatarsModal) avatarsModal.classList.add('hidden'); });
+
+  document.querySelectorAll('.table-emote-btn').forEach((btn) => {
+    btn.addEventListener('click', () => sendEmoteBurst(btn.dataset.react));
+  });
 
   document.querySelectorAll('.deck-option').forEach((btn) => {
     btn.addEventListener('click', () => {

@@ -168,11 +168,19 @@
                 </div>
               </div>
 
-              <!-- Collapsed Deck Selector Button (opens Decks Modal) -->
-              <div class="form-group">
+              <!-- Collapsed Visual Customization Row: Decks, Table Theme, Avatar -->
+              <div class="custom-pickers-row">
                 <button id="btn-open-decks" class="btn btn-ghost deck-open-btn" type="button">
-                  <span>🎨 Колоды</span>
+                  <span>🎨 Колода</span>
                   <strong id="selected-deck-label">Классика ▾</strong>
+                </button>
+                <button id="btn-open-tables" class="btn btn-ghost deck-open-btn" type="button">
+                  <span>🪑 Стол</span>
+                  <strong id="selected-table-label">Изумруд ▾</strong>
+                </button>
+                <button id="btn-open-avatars" class="btn btn-ghost deck-open-btn" type="button">
+                  <span>👤 Герой</span>
+                  <strong id="selected-avatar-label">Дон ▾</strong>
                 </button>
               </div>
 
@@ -424,6 +432,13 @@
                   Взятки: <strong id="my-tricks-count">0</strong> • Очки: <strong id="my-score">0</strong>
                 </div>
               </div>
+              <div class="table-quick-emotes">
+                <button class="table-emote-btn" data-react="🔥" type="button" title="Огонь">🔥</button>
+                <button class="table-emote-btn" data-react="😂" type="button" title="Смех">😂</button>
+                <button class="table-emote-btn" data-react="👍" type="button" title="Класс">👍</button>
+                <button class="table-emote-btn" data-react="👏" type="button" title="Браво">👏</button>
+                <button class="table-emote-btn" data-react="😎" type="button" title="Круто">😎</button>
+              </div>
             </div>
           </div>
         </div>
@@ -522,6 +537,44 @@
         </div>
       </div>
     </div>
+
+    <!-- TABLE THEME PICKER MODAL -->
+    <div id="tables-modal" class="modal-backdrop hidden">
+      <div class="modal-card decks-modal-card">
+        <div class="modal-header">
+          <h2>🪑 Выберите тему стола</h2>
+          <button id="btn-close-tables" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div class="deck-picker">
+          <button class="table-theme-option active" data-table-theme="emerald" type="button">
+            <div class="table-swatch swatch-emerald">♠</div>
+            <span>Изумруд</span>
+          </button>
+          <button class="table-theme-option" data-table-theme="ruby" type="button">
+            <div class="table-swatch swatch-ruby">♥</div>
+            <span>Рубин</span>
+          </button>
+          <button class="table-theme-option" data-table-theme="neon" type="button">
+            <div class="table-swatch swatch-neon">⚡</div>
+            <span>Неон</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AVATAR CHARACTER PICKER MODAL -->
+    <div id="avatars-modal" class="modal-backdrop hidden">
+      <div class="modal-card decks-modal-card">
+        <div class="modal-header">
+          <h2>👤 Выберите своего персонажа</h2>
+          <button id="btn-close-avatars" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div id="avatar-picker-grid" class="avatar-picker-grid"></div>
+      </div>
+    </div>
+
+    <!-- VFX LAYER (Confetti, Floating Points, Flying Emotes) -->
+    <div id="vfx-layer" class="vfx-layer"></div>
 
     <!-- RULES MODAL -->
     <div id="rules-modal" class="modal-backdrop hidden">

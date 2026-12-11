@@ -1570,3 +1570,234 @@ select option { background: #10241c; color: #fff; }
     display: none;
   }
 }
+
+/* === V13: Table Themes (Emerald / Ruby / Neon), Avatar Picker, VFX (Confetti, +Pts, Flying Emotes), Glass Mobile === */
+.custom-pickers-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.custom-pickers-row .deck-open-btn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+}
+.custom-pickers-row .deck-open-btn strong {
+  font-size: 0.84rem;
+}
+
+/* Table Theme Swatches & Skins */
+.table-theme-option {
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.table-theme-option.active {
+  border-color: var(--gold);
+  background: rgba(234, 179, 8, 0.2);
+  color: var(--gold-light);
+}
+.table-swatch {
+  width: 64px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.swatch-emerald {
+  background: radial-gradient(circle, #19764e, #062018);
+  border: 2px solid #eab308;
+}
+.swatch-ruby {
+  background: radial-gradient(circle, #881337, #2b0711);
+  border: 2px solid #f59e0b;
+}
+.swatch-neon {
+  background: radial-gradient(circle, #1e1b4b, #070617);
+  border: 2px solid #a855f7;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.65);
+}
+
+/* Ruby Club Table Skin */
+.felt-table[data-table-theme="ruby"] {
+  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(136, 19, 55, 0.96) 0%, rgba(76, 10, 31, 0.98) 56%, rgba(30, 5, 13, 1) 100%) !important;
+  border-color: #2d120a !important;
+}
+/* Midnight Neon Table Skin */
+.felt-table[data-table-theme="neon"] {
+  background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(30, 27, 75, 0.96) 0%, rgba(15, 13, 46, 0.98) 58%, rgba(6, 5, 22, 1) 100%) !important;
+  border-color: #1e1038 !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(168, 85, 247, 0.55),
+    inset 0 0 90px rgba(0, 0, 0, 0.72),
+    0 0 0 3px #4c1d95,
+    0 0 40px rgba(139, 92, 246, 0.35) !important;
+}
+.felt-table[data-table-theme="neon"]::before {
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+/* Your-Turn Ambient Golden Pulse on Table */
+.felt-table.my-turn-glow {
+  animation: tableTurnPulse 2.2s infinite ease-in-out;
+}
+@keyframes tableTurnPulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(234, 179, 8, 0.4), inset 0 0 85px rgba(0, 0, 0, 0.65), 0 0 0 3px #4b2b15, 0 20px 55px rgba(0, 0, 0, 0.65); }
+  50% { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.85), inset 0 0 70px rgba(234, 179, 8, 0.14), 0 0 0 3px #a16207, 0 0 38px rgba(234, 179, 8, 0.42); }
+}
+
+/* Avatar Picker Grid */
+.avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.avatar-option {
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.avatar-option.active {
+  border-color: var(--gold);
+  background: rgba(234, 179, 8, 0.22);
+  color: var(--gold-light);
+}
+
+/* Quick Table Emotes */
+.table-quick-emotes {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+.table-emote-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.table-emote-btn:hover {
+  transform: scale(1.2);
+  background: rgba(234, 179, 8, 0.28);
+}
+
+/* VFX Layer: Confetti, Floating +Points, Flying Emote Bubbles */
+.vfx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 210;
+  overflow: hidden;
+}
+.confetti-piece {
+  position: absolute;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confettiFall 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes confettiFall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+}
+.floating-pts {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  font-size: 2rem;
+  font-weight: 950;
+  color: #fde047;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85), 0 0 22px rgba(234, 179, 8, 0.85);
+  animation: floatPtsUp 1.5s ease-out forwards;
+}
+@keyframes floatPtsUp {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); }
+  20% { opacity: 1; transform: translate(-50%, -55%) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -170%) scale(1); }
+}
+.flying-emote {
+  position: fixed;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(10, 24, 19, 0.9);
+  border: 1.5px solid rgba(234, 179, 8, 0.65);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #fef08a;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  animation: emoteFlyUp 2.1s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+.flying-emote small {
+  font-size: 0.82rem;
+  color: #fff;
+}
+@keyframes emoteFlyUp {
+  0% { opacity: 0; transform: translate(-50%, 30px) scale(0.6); }
+  18% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
+  80% { opacity: 1; transform: translate(-50%, -90px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -140px) scale(0.92); }
+}
+
+/* Slim Glass Mobile Topbar */
+@media (max-width: 640px) {
+  .game-topbar {
+    padding: 5px 8px;
+    gap: 6px;
+    background: rgba(6, 16, 13, 0.78);
+    backdrop-filter: blur(10px);
+  }
+  .game-topbar .btn-sm {
+    padding: 5px 8px;
+    font-size: 0.76rem;
+  }
+  .room-pill, .match-score-pill {
+    padding: 4px 9px;
+    font-size: 0.76rem;
+  }
+  #mode-pill {
+    display: none;
+  }
+  .table-quick-emotes {
+    display: none;
+  }
+  .custom-pickers-row {
+    grid-template-columns: 1fr;
+  }
+}
