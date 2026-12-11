@@ -181,7 +181,6 @@
   const dealerBanner = $('dealer-banner');
   const turnTimerBox = $('turn-timer-box');
   const turnTimerText = $('turn-timer-text');
-  const turnTimerFill = $('turn-timer-fill');
   const tableCardsEl = $('table-cards');
   const trickOutcomeEl = $('trick-outcome');
 
@@ -264,6 +263,7 @@
   let selectedAvatarIdx = Number(localStorage.getItem('bura_avatar_idx')) || 0;
   let seatAvatarMap = {}; // seatIdx -> avatarIdx
   let beatStyle = localStorage.getItem('bura_beat_style') || 'stack'; // 'stack' (сверху) | 'side' (рядом)
+  let timerSide = localStorage.getItem('bura_timer_side') || 'right'; // 'right' | 'left'
   let miniRatingGame = 'bura';
   let fullRatingGame = 'bura';
   let buraRatingSort = 'rating';
@@ -567,11 +567,10 @@
       const tick = () => {
         if (!gameState) { stopTurnTimer(); return; }
         const remainMs = Math.max(0, turnDeadlineMs - Date.now());
-        const remainSec = Math.ceil(remainMs / 1000);
-        const pct = Math.max(0, Math.min(100, (remainMs / (totalSec * 1000)) * 100));
-        turnTimerText.textContent = `⏱ ${remainSec}с`;
-        turnTimerFill.style.width = `${pct}%`;
-        turnTimerFill.className = `turn-timer-fill${remainSec <= 4 ? ' danger' : remainSec <= 8 ? ' warn' : ''}`;
+        const secFloat = (remainMs / 1000).toFixed(2);
+        const remainSec = remainMs / 1000;
+        turnTimerText.textContent = `⏱ ${secFloat}`;
+        turnTimerBox.className = `turn-timer-corner ${timerSide}${remainSec <= 4 ? ' danger' : remainSec <= 8 ? ' warn' : ''}`;
 
         if (remainMs <= 0) {
           stopTurnTimer();
@@ -579,7 +578,7 @@
         }
       };
       tick();
-      turnTimerInterval = setInterval(tick, 200);
+      turnTimerInterval = setInterval(tick, 50);
     }
   }
 
@@ -2034,11 +2033,35 @@
 
       const handWrap = document.createElement('div');
       handWrap.className = 'opp-seat-hand';
+      const applyOppFan = (els) => {
+        const len = els.length;
+        if (len === 0) return;
+        const mid = (len - 1) / 2;
+        const maxDeg = Math.min(20, len * 4);
+        const step = len > 1 ? (maxDeg * 2) / (len - 1) : 0;
+        els.forEach((el, i) => {
+          const off = i - mid;
+          el.style.setProperty('--opp-angle', `${(off * step).toFixed(1)}deg`);
+          el.style.setProperty('--opp-y', `${(Math.abs(off) * Math.abs(off) * 1.4).toFixed(1)}px`);
+        });
+      };
+
+      const created = [];
       if (seat.hand) {
-        seat.hand.forEach((c, i) => handWrap.appendChild(createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false, dealDelayMs: animateDeal ? i * 80 : null })));
+        seat.hand.slice(0, 7).forEach((c, i) => {
+          const el = createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false, dealDelayMs: animateDeal ? i * 70 : null });
+          created.push(el);
+          handWrap.appendChild(el);
+        });
       } else {
-        for (let i = 0; i < seat.handCount; i++) handWrap.appendChild(createCardBackElement({ dealDelayMs: animateDeal ? i * 80 : null }));
+        const showCount = Math.min(seat.handCount, 6);
+        for (let i = 0; i < showCount; i++) {
+          const el = createCardBackElement({ dealDelayMs: animateDeal ? i * 70 : null });
+          created.push(el);
+          handWrap.appendChild(el);
+        }
       }
+      applyOppFan(created);
       box.appendChild(handWrap);
       return box;
     };
@@ -2744,6 +2767,14 @@
   });
 
   btnLogout.addEventListener('click', async () => { await BuraAuth.logout(); activeFriend = null; showToast('Вы вышли из аккаунта'); await refreshUserAndLeaderboards(); });
+  turnTimerBox?.addEventListener('click', () => {
+    timerSide = timerSide === 'right' ? 'left' : 'right';
+    localStorage.setItem('bura_timer_side', timerSide);
+    turnTimerBox.classList.toggle('right', timerSide === 'right');
+    turnTimerBox.classList.toggle('left', timerSide === 'left');
+    showToast(timerSide === 'right' ? 'Таймер перенесён вправо' : 'Таймер перенесён влево');
+  });
+
   btnSound.addEventListener('click', () => { soundEnabled = !soundEnabled; localStorage.setItem('bura_sound', String(soundEnabled)); btnSound.textContent = soundEnabled ? '🔊' : '🔇'; if (soundEnabled) playTone(520, 0.08); });
 
   if (beatStyleSelect) {

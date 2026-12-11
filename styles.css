@@ -1801,3 +1801,81 @@ select option { background: #10241c; color: #fff; }
     grid-template-columns: 1fr;
   }
 }
+
+/* === V14: Compact Opponent Hand Fans + Corner Millisecond Timer === */
+.opp-seat-hand {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  padding: 4px 10px 2px !important;
+  max-width: 100%;
+  overflow: visible;
+}
+.opp-seat-hand .card-back,
+.opp-seat-hand .card {
+  margin-left: -18px !important;
+  transform-origin: 50% 145%;
+  transform: translateY(var(--opp-y, 0px)) rotate(var(--opp-angle, 0deg));
+  box-shadow: -2px 4px 10px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+.opp-seat-hand .card-back:first-child,
+.opp-seat-hand .card:first-child {
+  margin-left: 0 !important;
+}
+.seat-zone-side .opp-seat-hand {
+  padding: 3px 6px 2px !important;
+}
+.seat-zone-side .opp-seat-hand .card-back,
+.seat-zone-side .opp-seat-hand .card {
+  margin-left: -11px !important;
+}
+.seat-zone-side .opp-seat-hand .card-back:first-child,
+.seat-zone-side .opp-seat-hand .card:first-child {
+  margin-left: 0 !important;
+}
+
+/* Corner Millisecond Timer Badge */
+.turn-timer-corner {
+  position: absolute !important;
+  top: 14px;
+  z-index: 15 !important;
+  background: rgba(6, 18, 14, 0.82);
+  backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(234, 179, 8, 0.55);
+  color: #fef08a;
+  font-family: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+  font-size: 0.92rem;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+.turn-timer-corner.right { right: 16px; left: auto; }
+.turn-timer-corner.left { left: 16px; right: auto; }
+.turn-timer-corner.warn {
+  border-color: #f97316;
+  color: #fdba74;
+}
+.turn-timer-corner.danger {
+  border-color: #ef4444;
+  color: #fca5a5;
+  animation: timerPulse 0.6s infinite alternate;
+}
+@keyframes timerPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+
+@media (max-width: 640px) {
+  .turn-timer-corner {
+    top: 8px;
+    font-size: 0.8rem;
+    padding: 3px 9px;
+  }
+  .turn-timer-corner.right { right: 8px; }
+  .turn-timer-corner.left { left: 8px; }
+}

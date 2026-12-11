@@ -331,6 +331,11 @@
 
       <main class="table-layout">
         <div id="felt-table" class="felt-table">
+          <!-- Compact Corner Turn Timer (seconds + ms, click to toggle left/right corner!) -->
+          <button id="turn-timer-box" class="turn-timer-corner right hidden" type="button" title="Нажмите, чтобы перенести таймер влево/вправо">
+            <span id="turn-timer-text">⏱ 20.00</span>
+          </button>
+
           <!-- Waiting overlay -->
           <div id="waiting-overlay" class="waiting-overlay hidden">
             <div class="waiting-card">
@@ -373,10 +378,6 @@
                 <div id="dealer-banner" class="dealer-banner hidden">🎩 Дилер раздаёт карты…</div>
                 <div class="status-timer-wrap">
                   <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
-                  <div id="turn-timer-box" class="turn-timer-box hidden">
-                    <span id="turn-timer-text">⏱ 20с</span>
-                    <div class="turn-timer-track"><div id="turn-timer-fill" class="turn-timer-fill"></div></div>
-                  </div>
                 </div>
                 <div id="table-cards" class="table-cards"></div>
                 <div id="discard-drop-zone" class="discard-drop-zone hidden">
