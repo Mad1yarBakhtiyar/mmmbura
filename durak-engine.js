@@ -55,6 +55,7 @@
         gameType: 'durak',
         playerCount,
         deckSize,
+        handLimit: deckSize === 52 ? 7 : 6,
         durakMode, // 'podkidnoy' | 'perevodnoy'
         deckTheme: options.deckTheme || 'classic',
         turnTimeoutSec,
@@ -83,6 +84,8 @@
       this.turnSeatIdx = 0;
       this.passedThrowers = new Set();
       this.defenderTaking = false;
+      this.isFirstBout = true;
+      this.lastDurakSeatIdx = null;
       this.roundNumber = 0;
       this.dealSeq = 0;
       this.table = this.createEmptyTable();
@@ -120,27 +123,27 @@
       return fromSeat;
     }
 
-    // Neighbors of the defender who are allowed to throw in cards:
-    // Left neighbor = attackerIdx, Right neighbor = nextActiveSeat(defenderIdx) (if different)
+    // All active players except the defender can throw in matching ranks (clockwise starting from attackerIdx)
     getThrowerSeats() {
       const list = [];
-      if (!this.players[this.attackerIdx].out && this.attackerIdx !== this.defenderIdx) {
-        list.push(this.attackerIdx);
-      }
-      const rightNeighbor = this.nextActiveSeat(this.defenderIdx);
-      if (
-        rightNeighbor !== this.defenderIdx &&
-        rightNeighbor !== this.attackerIdx &&
-        !this.players[rightNeighbor].out
-      ) {
-        list.push(rightNeighbor);
+      for (let step = 0; step < this.playerCount; step++) {
+        const idx = (this.attackerIdx + step) % this.playerCount;
+        if (idx !== this.defenderIdx && !this.players[idx].out) {
+          list.push(idx);
+        }
       }
       return list;
+    }
+
+    getMaxBoutCards() {
+      // First bout limit is 5 cards, subsequent bouts up to 6 cards!
+      return this.isFirstBout ? 5 : 6;
     }
 
     startMatch() {
       for (const p of this.players) p.wins = 0;
       this.roundNumber = 0;
+      this.lastDurakSeatIdx = null;
       this.startRound();
     }
 
@@ -152,6 +155,7 @@
       this.table = this.createEmptyTable();
       this.passedThrowers.clear();
       this.defenderTaking = false;
+      this.isFirstBout = true;
       this.lastRoundSummary = null;
 
       for (const p of this.players) {
@@ -159,7 +163,8 @@
         p.out = false;
       }
 
-      for (let c = 0; c < 6; c++) {
+      const handLimit = this.options.handLimit || 6;
+      for (let c = 0; c < handLimit; c++) {
         for (let i = 0; i < this.playerCount; i++) {
           if (this.deck.length > 0) this.players[i].hand.push(this.deck.pop());
         }
@@ -168,18 +173,24 @@
       this.trumpCard = this.deck[0] || this.players[0].hand[0];
       this.trumpSuit = this.trumpCard.suit;
 
-      let lowestSeat = 0;
-      let lowestVal = 999;
-      for (const p of this.players) {
-        for (const card of p.hand) {
-          if (card.suit === this.trumpSuit && DURAK_STRENGTH[card.rank] < lowestVal) {
-            lowestVal = DURAK_STRENGTH[card.rank];
-            lowestSeat = p.seatIdx;
+      if (this.roundNumber > 1 && this.lastDurakSeatIdx !== null) {
+        // Subsequent rounds: "из-под дурака" — player to the left of previous Durak leads!
+        this.attackerIdx = (this.lastDurakSeatIdx + 1) % this.playerCount;
+      } else {
+        // First round: lowest trump card holder attacks first!
+        let lowestSeat = 0;
+        let lowestVal = 999;
+        for (const p of this.players) {
+          for (const card of p.hand) {
+            if (card.suit === this.trumpSuit && DURAK_STRENGTH[card.rank] < lowestVal) {
+              lowestVal = DURAK_STRENGTH[card.rank];
+              lowestSeat = p.seatIdx;
+            }
           }
         }
+        this.attackerIdx = lowestSeat;
       }
 
-      this.attackerIdx = lowestSeat;
       this.defenderIdx = this.nextActiveSeat(this.attackerIdx);
       this.turnSeatIdx = this.attackerIdx;
       this.phase = 'attack';
@@ -204,7 +215,7 @@
       if (this.phase !== 'attack') return false;
       const defender = this.players[this.defenderIdx];
       const unbeatenCount = this.getUnbeatenIndices().length;
-      if (this.table.pairs.length >= 6) return false;
+      if (this.table.pairs.length >= this.getMaxBoutCards()) return false;
       if (unbeatenCount >= defender.hand.length) return false;
 
       if (this.table.pairs.length === 0) {
@@ -220,7 +231,7 @@
     canTransfer(seatIdx) {
       if (this.options.durakMode !== 'perevodnoy') return false;
       if (this.phase !== 'defend' || seatIdx !== this.defenderIdx) return false;
-      if (this.table.pairs.length === 0 || this.table.pairs.length >= 6) return false;
+      if (this.table.pairs.length === 0 || this.table.pairs.length >= this.getMaxBoutCards()) return false;
       // Transfer only allowed when NO cards have been beaten yet!
       if (this.table.pairs.some((p) => p.def !== null)) return false;
 
@@ -248,7 +259,7 @@
       }
 
       const defender = this.players[this.defenderIdx];
-      if (this.table.pairs.length >= 6 || this.getUnbeatenIndices().length >= defender.hand.length) {
+      if (this.table.pairs.length >= this.getMaxBoutCards() || this.getUnbeatenIndices().length >= defender.hand.length) {
         throw new Error('Больше подкидывать нельзя — нажмите «Бито»');
       }
 
@@ -400,15 +411,17 @@
       drawOrder.push(this.defenderIdx);
 
       let dealtAny = false;
+      const handLimit = this.options.handLimit || 6;
       for (const idx of drawOrder) {
         const p = this.players[idx];
         if (p.out) continue;
-        while (p.hand.length < 6 && this.deck.length > 0) {
+        while (p.hand.length < handLimit && this.deck.length > 0) {
           p.hand.push(this.deck.pop());
           dealtAny = true;
         }
       }
       if (dealtAny) this.dealSeq += 1;
+      if (!defenderTook) this.isFirstBout = false;
 
       if (this.deck.length === 0) {
         for (const p of this.players) {
@@ -419,6 +432,7 @@
       const remaining = this.activeSeats();
       if (remaining.length <= 1) {
         const durakSeat = remaining.length === 1 ? remaining[0] : null;
+        this.lastDurakSeatIdx = durakSeat;
         for (const p of this.players) {
           if (p.seatIdx !== durakSeat) p.wins += 1;
         }
