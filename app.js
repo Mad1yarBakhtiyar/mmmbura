@@ -3,6 +3,7 @@
   const { AziGame, chooseAziBotAction } = window.AziCore;
   const { DurakGame, chooseDurakBotAction, canBeatDurak } = window.DurakCore;
   const { applyCardSprite, applyBackSprite, DECK_THEMES } = window.BuraDecks;
+  const { getAvatarSvg } = window.BuraAvatars;
   const BuraAuth = window.BuraAuth;
 
   const SUIT_SYMBOLS = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
@@ -191,6 +192,7 @@
   const btnAziFold = $('btn-azi-fold');
 
   const myHandEl = $('my-hand');
+  const myAvatarEl = $('my-avatar');
   const myNameEl = $('my-name');
   const myTeamBadge = $('my-team-badge');
   const myTurnTag = $('my-turn-tag');
@@ -1623,6 +1625,48 @@
     }
   }
 
+  // Applies realistic curved hand fan (веер) + opens neighboring cards on hover/touch!
+  function applyHandFan() {
+    const cards = [...myHandEl.querySelectorAll('.card')];
+    const n = cards.length;
+    if (n === 0) return;
+    const mid = (n - 1) / 2;
+    const maxAngle = Math.min(22, n * 3.8);
+    const stepAngle = n > 1 ? (maxAngle * 2) / (n - 1) : 0;
+
+    cards.forEach((el, i) => {
+      const offset = i - mid;
+      const angle = offset * stepAngle;
+      const yLift = Math.abs(offset) * Math.abs(offset) * (n > 6 ? 1.8 : 3.4);
+      el.style.setProperty('--fan-angle', `${angle.toFixed(1)}deg`);
+      el.style.setProperty('--fan-y', `${yLift.toFixed(1)}px`);
+      el.style.setProperty('--fan-z', String(i + 1));
+      el.style.setProperty('--fan-spread', '0px');
+
+      const spreadAround = (focusIdx) => {
+        cards.forEach((other, j) => {
+          if (focusIdx === -1) {
+            other.style.setProperty('--fan-spread', '0px');
+            other.classList.remove('card-peek');
+          } else if (j < focusIdx) {
+            other.style.setProperty('--fan-spread', '-12px');
+            other.classList.remove('card-peek');
+          } else if (j > focusIdx) {
+            other.style.setProperty('--fan-spread', '14px');
+            other.classList.remove('card-peek');
+          } else {
+            other.style.setProperty('--fan-spread', '0px');
+            other.classList.add('card-peek');
+          }
+        });
+      };
+
+      el.addEventListener('pointerenter', () => spreadAround(i));
+      el.addEventListener('pointerdown', () => spreadAround(i));
+      el.addEventListener('pointerleave', () => spreadAround(-1));
+    });
+  }
+
   function renderBuraHandAndActions(animateDeal = false) {
     const usedByDrag = new Set([
       ...dragBeatMap.values().map((c) => c.id),
@@ -1665,6 +1709,7 @@
     btnAziCall.classList.add('hidden');
     aziRaiseBox.classList.add('hidden');
     btnAziFold.classList.add('hidden');
+    applyHandFan();
 
     const selectedCards = selectedCardIds.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
     if (isAttack) {
@@ -1734,6 +1779,7 @@
       }
       btnAziRaise.disabled = curHits >= 200;
     }
+    applyHandFan();
   }
 
   function renderDurakHandAndActions(animateDeal = false) {
@@ -1769,9 +1815,11 @@
     btnAziCall.classList.add('hidden');
     aziRaiseBox.classList.add('hidden');
     btnAziFold.classList.add('hidden');
+    applyHandFan();
 
     btnDurakBito.classList.toggle('hidden', !gameState.me.canBito);
     btnDurakTake.classList.toggle('hidden', !gameState.me.canTake);
+    applyHandFan();
   }
 
   function renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal) {
@@ -1812,12 +1860,17 @@
       }
 
       box.innerHTML = `
-        <div class="player-name-row">
-          <span>${seat.isBot ? '🤖' : '👤'} ${escapeHtml(seat.name)}</span>
-          ${badgeHtml}
-          ${seat.isTurn ? '<span class="turn-tag">Ходит</span>' : ''}
+        <div class="opp-seat-header">
+          <div class="char-avatar">${getAvatarSvg(seat.seatIdx)}</div>
+          <div>
+            <div class="player-name-row">
+              <span>${escapeHtml(seat.name)}</span>
+              ${badgeHtml}
+              ${seat.isTurn ? '<span class="turn-tag">Ходит</span>' : ''}
+            </div>
+            <div class="player-stats">${statsHtml}</div>
+          </div>
         </div>
-        <div class="player-stats">${statsHtml}</div>
       `;
 
       const handWrap = document.createElement('div');
@@ -1990,6 +2043,7 @@
 
     renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal);
 
+    if (myAvatarEl) myAvatarEl.innerHTML = getAvatarSvg(gameState.mySeatIdx);
     myNameEl.textContent = gameState.me.name;
     myTeamBadge.classList.toggle('hidden', !isBura2v2);
     myTurnTag.classList.toggle('hidden', !gameState.isMyTurn);

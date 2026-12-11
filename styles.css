@@ -1226,3 +1226,139 @@ select option { background: #10241c; color: #fff; }
   align-items: center;
   gap: 6px;
 }
+
+/* === V9: Brand-New Luxury Club Table, Unique Character Portraits, Realistic Fanned Hand === */
+.felt-table {
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 45%, rgba(25, 118, 78, 0.96) 0%, rgba(13, 68, 47, 0.98) 54%, rgba(6, 32, 24, 1) 100%);
+  border: 11px solid #2b180c !important;
+  border-radius: 42px !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(234, 179, 8, 0.35),
+    inset 0 0 95px rgba(0, 0, 0, 0.68),
+    0 0 0 3px #4b2b15,
+    0 24px 60px rgba(0, 0, 0, 0.7) !important;
+}
+/* Subtle stitched inner gold casino rail & club crest watermark */
+.felt-table::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: 30px;
+  border: 1.5px dashed rgba(234, 179, 8, 0.24);
+  pointer-events: none;
+  z-index: 0;
+}
+.felt-table::after {
+  content: '♠ ♥ ♦ ♣';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(2.4rem, 7vw, 4.4rem);
+  letter-spacing: 0.35em;
+  color: rgba(255, 255, 255, 0.035);
+  pointer-events: none;
+  z-index: 0;
+  white-space: nowrap;
+}
+.felt-table > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Unique Illustrated Character Portraits */
+.char-avatar {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2.5px solid rgba(234, 179, 8, 0.65);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  padding: 0 !important;
+  flex-shrink: 0;
+  background: #10241c;
+}
+.char-avatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.opp-seat-card {
+  background: rgba(6, 18, 14, 0.56) !important;
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(234, 179, 8, 0.2) !important;
+  border-radius: 16px !important;
+}
+.opp-seat-card.active-turn .char-avatar {
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.8);
+}
+.opp-seat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Realistic Fanned Hand (Веер карт в руке, без самой руки!) */
+.my-hand {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  flex-wrap: nowrap !important;
+  min-height: 148px !important;
+  padding: 26px 24px 6px !important;
+  perspective: 900px;
+}
+.my-hand .card {
+  margin-left: -26px;
+  transform-origin: 50% 135%;
+  transform: translateX(var(--fan-spread, 0px)) translateY(var(--fan-y, 0px)) rotate(var(--fan-angle, 0deg));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, z-index 0s;
+  box-shadow: -4px 10px 22px rgba(0, 0, 0, 0.52);
+  position: relative;
+  z-index: var(--fan-z, 1);
+}
+.my-hand .card:first-child {
+  margin-left: 0;
+}
+/* Hover / Touch peek: lifts card higher, straightens & opens cleanly! */
+.my-hand .card:hover,
+.my-hand .card.card-peek {
+  transform: translateX(var(--fan-spread, 0px)) translateY(calc(var(--fan-y, 0px) - 28px)) rotate(0deg) scale(1.12) !important;
+  z-index: 45 !important;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(253, 224, 71, 0.85) !important;
+}
+/* Selected card stays lifted & highlighted */
+.my-hand .card.selected {
+  transform: translateX(var(--fan-spread, 0px)) translateY(calc(var(--fan-y, 0px) - 34px)) rotate(0deg) scale(1.09) !important;
+  z-index: 40 !important;
+  box-shadow: 0 0 0 3px var(--gold), 0 20px 36px rgba(0, 0, 0, 0.65) !important;
+}
+
+@media (max-width: 640px) {
+  .felt-table {
+    border-width: 6px !important;
+    border-radius: 22px !important;
+  }
+  .felt-table::before {
+    inset: 7px;
+    border-radius: 16px;
+  }
+  .char-avatar {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .my-hand {
+    min-height: 118px !important;
+    padding: 20px 14px 4px !important;
+  }
+  .my-hand .card {
+    margin-left: -20px;
+  }
+  .my-hand .card:hover,
+  .my-hand .card.card-peek {
+    transform: translateX(var(--fan-spread, 0px)) translateY(calc(var(--fan-y, 0px) - 24px)) rotate(0deg) scale(1.14) !important;
+  }
+}
