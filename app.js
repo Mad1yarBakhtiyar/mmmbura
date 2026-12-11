@@ -1776,34 +1776,45 @@
     }
   }
 
-  // Applies realistic curved hand fan (веер) + opens neighboring cards on hover/touch!
+  // Applies realistic curved hand fan (веер) that automatically tightens overlap as card count grows!
   function applyHandFan() {
     const cards = [...myHandEl.querySelectorAll('.card')];
     const n = cards.length;
     if (n === 0) return;
+
+    const cardW = cards[0].offsetWidth || (window.innerWidth <= 640 ? 62 : 86);
+    const availW = Math.max(200, Math.min((myHandEl.parentElement?.clientWidth || window.innerWidth) - 24, window.innerWidth - 32));
+    const maxStep = cardW * 0.66;
+    const fitStep = n > 1 ? (availW - cardW) / (n - 1) : cardW;
+    const step = Math.max(14, Math.min(maxStep, fitStep));
+    const overlapPx = n > 1 ? Math.round(step - cardW) : 0;
+
     const mid = (n - 1) / 2;
-    const maxAngle = Math.min(22, n * 3.8);
+    const maxAngle = Math.min(18, Math.max(6, n * 2.2));
     const stepAngle = n > 1 ? (maxAngle * 2) / (n - 1) : 0;
+    const curveFactor = n > 8 ? 0.55 : n > 5 ? 1.2 : 2.6;
 
     cards.forEach((el, i) => {
       const offset = i - mid;
       const angle = offset * stepAngle;
-      const yLift = Math.abs(offset) * Math.abs(offset) * (n > 6 ? 1.8 : 3.4);
+      const yLift = Math.min(18, Math.abs(offset) * Math.abs(offset) * curveFactor);
+      el.style.marginLeft = i === 0 ? '0px' : `${overlapPx}px`;
       el.style.setProperty('--fan-angle', `${angle.toFixed(1)}deg`);
       el.style.setProperty('--fan-y', `${yLift.toFixed(1)}px`);
       el.style.setProperty('--fan-z', String(i + 1));
       el.style.setProperty('--fan-spread', '0px');
 
+      const spreadAmt = n > 8 ? 18 : 13;
       const spreadAround = (focusIdx) => {
         cards.forEach((other, j) => {
           if (focusIdx === -1) {
             other.style.setProperty('--fan-spread', '0px');
             other.classList.remove('card-peek');
           } else if (j < focusIdx) {
-            other.style.setProperty('--fan-spread', '-12px');
+            other.style.setProperty('--fan-spread', `${-spreadAmt}px`);
             other.classList.remove('card-peek');
           } else if (j > focusIdx) {
-            other.style.setProperty('--fan-spread', '14px');
+            other.style.setProperty('--fan-spread', `${spreadAmt + 4}px`);
             other.classList.remove('card-peek');
           } else {
             other.style.setProperty('--fan-spread', '0px');
@@ -1817,6 +1828,7 @@
       el.addEventListener('pointerleave', () => spreadAround(-1));
     });
   }
+  window.addEventListener('resize', () => { if (gameState) applyHandFan(); });
 
   function renderBuraHandAndActions(animateDeal = false) {
     const usedByDrag = new Set([
