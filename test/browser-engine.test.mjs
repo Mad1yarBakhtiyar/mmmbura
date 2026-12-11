@@ -219,22 +219,47 @@ assert.equal(dgTr.defenderIdx, 2, 'После перевода отбивающ�
 assert.equal(dgTr.table.pairs.length, 2, 'На столе должно быть 2 непобитых девятки');
 console.log('✅ Переводной Дурак (перевод на соседа): OK');
 
-// Right neighbor throw-in test
+// Right neighbor throw-in + Bito confirmation even with NO matching cards + Beru throw-in test
 const dgNb = new DurakGame({ playerCount: 3, deckSize: 36, durakMode: 'podkidnoy' });
-dgNb.setPlayer(0, { id: 'p0', name: 'Алиса' });
-dgNb.setPlayer(1, { id: 'p1', name: 'Боб' });
-dgNb.setPlayer(2, { id: 'p2', name: 'Кайрат' });
+dgNb.setPlayer(0, { id: 'p0', name: 'Алиса', isBot: false });
+dgNb.setPlayer(1, { id: 'p1', name: 'Боб', isBot: false });
+dgNb.setPlayer(2, { id: 'p2', name: 'Кайрат', isBot: false });
 dgNb.startRound();
 dgNb.attackerIdx = 0; dgNb.defenderIdx = 1; dgNb.turnSeatIdx = 0; dgNb.trumpSuit = 'spades';
 dgNb.players[0].hand = [{ id: '8_hearts', rank: '8', suit: 'hearts' }, { id: 'K_clubs', rank: 'K', suit: 'clubs' }];
 dgNb.players[1].hand = [{ id: '10_hearts', rank: '10', suit: 'hearts' }, { id: 'Q_clubs', rank: 'Q', suit: 'clubs' }];
-dgNb.players[2].hand = [{ id: '8_clubs', rank: '8', suit: 'clubs' }, { id: 'J_diamonds', rank: 'J', suit: 'diamonds' }];
+dgNb.players[2].hand = [{ id: 'J_diamonds', rank: 'J', suit: 'diamonds' }, { id: 'A_clubs', rank: 'A', suit: 'clubs' }]; // NO matching cards!
 dgNb.attackCard(0, '8_hearts');
 dgNb.defendCard(1, '10_hearts', 0);
-// Player 0 has no matching rank (only K_clubs), so turn automatically passes to RIGHT NEIGHBOR (seat 2, who has 8_clubs)!
+// Player 0 is asked Bito first -> clicks Bito -> Player 2 MUST also be asked Bito even with NO matching cards!
 assert.equal(dgNb.phase, 'attack');
-assert.equal(dgNb.turnSeatIdx, 2, 'Очередь подкидывания должна перейти к соседу справа (Игрок 2)!');
-dgNb.attackCard(2, '8_clubs');
-assert.equal(dgNb.phase, 'defend');
-assert.equal(dgNb.table.pairs.length, 2);
-console.log('✅ Подкидывание от соседей (сосед справа подкинул 8♣): OK');
+assert.equal(dgNb.turnSeatIdx, 0);
+dgNb.bito(0);
+assert.equal(dgNb.phase, 'attack', 'Не должно закрыться до ответа соседа!');
+assert.equal(dgNb.turnSeatIdx, 2, 'Сосед справа (Игрок 2) должен подтвердить Бито даже без карт на подкид!');
+dgNb.bito(2);
+assert.equal(dgNb.phase, 'bout_end', 'После Бито от обоих соседей заход завершается');
+console.log('✅ Подтверждение Бито от соседа (даже без карт на подкид): OK');
+
+// Test "Беру" -> both neighbors asked to throw in вдогонку or confirm!
+const dgTk = new DurakGame({ playerCount: 3, deckSize: 36, durakMode: 'podkidnoy' });
+dgTk.setPlayer(0, { id: 'p0', name: 'Алиса', isBot: false });
+dgTk.setPlayer(1, { id: 'p1', name: 'Боб', isBot: false });
+dgTk.setPlayer(2, { id: 'p2', name: 'Кайрат', isBot: false });
+dgTk.startRound();
+dgTk.attackerIdx = 0; dgTk.defenderIdx = 1; dgTk.turnSeatIdx = 0; dgTk.trumpSuit = 'spades';
+dgTk.players[0].hand = [{ id: '7_hearts', rank: '7', suit: 'hearts' }, { id: '7_clubs', rank: '7', suit: 'clubs' }];
+dgTk.players[1].hand = [{ id: '6_diamonds', rank: '6', suit: 'diamonds' }, { id: '6_clubs', rank: '6', suit: 'clubs' }, { id: '8_clubs', rank: '8', suit: 'clubs' }];
+dgTk.players[2].hand = [{ id: 'A_diamonds', rank: 'A', suit: 'diamonds' }]; // NO matching 7
+dgTk.attackCard(0, '7_hearts');
+dgTk.takeCards(1); // Defender says "Беру!"
+assert.equal(dgTk.defenderTaking, true);
+assert.equal(dgTk.phase, 'attack');
+assert.equal(dgTk.turnSeatIdx, 0, 'Атакующий может подкинуть вдогонку');
+dgTk.attackCard(0, '7_clubs'); // Throws in 7♣ вдогонку!
+dgTk.bito(0); // Attacker done
+assert.equal(dgTk.turnSeatIdx, 2, 'Сосед справа тоже спрашивается при Беру даже без карт!');
+dgTk.bito(2); // Right neighbor confirms
+assert.equal(dgTk.phase, 'bout_end');
+assert.equal(dgTk.table.defenderTook, true);
+console.log('✅ Подкид вдогонку и подтверждение от обоих соседей при «Беру»: OK');

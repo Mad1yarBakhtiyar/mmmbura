@@ -1108,7 +1108,8 @@
           case 'durak_attack':
             localGame.attackCard(seatIdx, msg.cardId);
             syncAuthoritativeState();
-            maybeScheduleBotTurn();
+            if (localGame.phase === 'bout_end') scheduleTrickAdvance();
+            else maybeScheduleBotTurn();
             break;
           case 'durak_transfer':
             localGame.transferCard(seatIdx, msg.cardId);
@@ -1124,12 +1125,14 @@
           case 'durak_bito':
             localGame.bito(seatIdx);
             syncAuthoritativeState();
-            scheduleTrickAdvance();
+            if (localGame.phase === 'bout_end') scheduleTrickAdvance();
+            else maybeScheduleBotTurn();
             break;
           case 'durak_take':
             localGame.takeCards(seatIdx);
             syncAuthoritativeState();
-            scheduleTrickAdvance();
+            if (localGame.phase === 'bout_end') scheduleTrickAdvance();
+            else maybeScheduleBotTurn();
             break;
           case 'next_round':
             if (localGame.phase !== 'round_over') return;
@@ -1967,6 +1970,9 @@
 
     btnDurakTransfer.classList.toggle('hidden', !gameState.me.canTransfer);
     btnDurakBito.classList.toggle('hidden', !gameState.me.canBito);
+    if (gameState.me.canBito) {
+      btnDurakBito.textContent = gameState.defenderTaking ? '✓ Отдать (Бито)' : '✓ Бито';
+    }
     btnDurakTake.classList.toggle('hidden', !gameState.me.canTake);
     applyHandFan();
   }
@@ -2300,9 +2306,21 @@
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
       else if (gameState.phase === 'attack') {
         const isNeighbor = gameState.turnSeatIdx !== gameState.attackerIdx;
+        const taking = Boolean(gameState.defenderTaking);
+        const defName = gameState.seats[gameState.defenderIdx]?.name || 'Соперник';
         statusBanner.textContent = gameState.isMyTurn
-          ? (gameState.table.pairs.length === 0 ? 'Ваш ход: перетащите карту на стол' : isNeighbor ? 'Вы сосед — перетащите карту чтобы подкинуть или нажмите «✓ Бито»' : 'Перетащите карту чтобы подкинуть или нажмите «✓ Бито»')
-          : isNeighbor ? `Подкидывает сосед: ${activePlayer.name}…` : `Ходит ${activePlayer.name}…`;
+          ? (gameState.table.pairs.length === 0
+            ? 'Ваш ход: перетащите карту на стол'
+            : taking
+            ? `${defName} берёт карты! Подкиньте вдогонку или нажмите «✓ Отдать (Бито)»`
+            : isNeighbor
+            ? 'Вы сосед — подкиньте карту или подтвердите «✓ Бито»'
+            : 'Подкиньте карту или нажмите «✓ Бито»')
+          : taking
+          ? `${defName} берёт — ${activePlayer.name} решает, подкинуть ли…`
+          : isNeighbor
+          ? `Ждём «Бито» от соседа: ${activePlayer.name}…`
+          : `Ходит ${activePlayer.name}…`;
       } else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? (gameState.me.canTransfer ? 'Отбивайтесь, нажмите «↪ Перевести» или «📥 Взять»' : 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»') : `Отбивается ${activePlayer.name}…`;
       else if (gameState.phase === 'bout_end') statusBanner.textContent = gameState.table.outcomeText || 'Заход завершён';
       else statusBanner.textContent = 'Игра завершена';

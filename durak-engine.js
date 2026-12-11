@@ -82,6 +82,7 @@
       this.defenderIdx = 1;
       this.turnSeatIdx = 0;
       this.passedThrowers = new Set();
+      this.defenderTaking = false;
       this.roundNumber = 0;
       this.dealSeq = 0;
       this.table = this.createEmptyTable();
@@ -150,6 +151,7 @@
       this.discardPile = [];
       this.table = this.createEmptyTable();
       this.passedThrowers.clear();
+      this.defenderTaking = false;
       this.lastRoundSummary = null;
 
       for (const p of this.players) {
@@ -198,7 +200,7 @@
       return res;
     }
 
-    canSeatThrowMore(seatIdx) {
+    canSeatThrowMore(seatIdx, requireCard = false) {
       if (this.phase !== 'attack') return false;
       const defender = this.players[this.defenderIdx];
       const unbeatenCount = this.getUnbeatenIndices().length;
@@ -210,6 +212,7 @@
       }
       if (!this.getThrowerSeats().includes(seatIdx)) return false;
       if (this.passedThrowers.has(seatIdx)) return false;
+      if (!requireCard) return true;
       const allowed = this.getAllowedThrowInRanks();
       return this.players[seatIdx].hand.some((c) => allowed.has(c.rank));
     }
@@ -265,8 +268,13 @@
       this.table.lastPlaySeq += 1;
       this.passedThrowers.clear();
 
-      this.phase = 'defend';
-      this.turnSeatIdx = this.defenderIdx;
+      if (this.defenderTaking) {
+        // Defender already declared "Беру" — stay in throw-in phase until neighbors confirm or limit reached!
+        this.advanceToNextThrowerOrBito();
+      } else {
+        this.phase = 'defend';
+        this.turnSeatIdx = this.defenderIdx;
+      }
     }
 
     transferCard(seatIdx, cardId) {
@@ -327,20 +335,24 @@
       const throwers = this.getThrowerSeats();
       this.phase = 'attack';
       for (const s of throwers) {
-        if (this.canSeatThrowMore(s)) {
+        // Always ask human neighbors even if they have no matching cards; bots only need a turn if they have a matching card
+        const isBot = this.players[s].isBot;
+        if (this.canSeatThrowMore(s, isBot)) {
           this.turnSeatIdx = s;
           return;
         }
       }
-      // Nobody (neither left nor right neighbor) can throw in more -> automatic Бито!
-      this.resolveBout(false);
+      this.resolveBout(this.defenderTaking);
     }
 
     bito(seatIdx) {
       if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
         throw new Error('Сейчас не ваша очередь');
       }
-      if (this.table.pairs.length === 0 || this.getUnbeatenIndices().length > 0) {
+      if (this.table.pairs.length === 0) {
+        throw new Error('Сначала нужно положить хотя бы одну карту');
+      }
+      if (!this.defenderTaking && this.getUnbeatenIndices().length > 0) {
         throw new Error('Сначала все карты на столе должны быть побиты');
       }
       this.passedThrowers.add(seatIdx);
@@ -351,7 +363,9 @@
       if (this.phase !== 'defend' || seatIdx !== this.defenderIdx) {
         throw new Error('Взять карты может только отбивающийся');
       }
-      this.resolveBout(true);
+      this.defenderTaking = true;
+      this.passedThrowers.clear();
+      this.advanceToNextThrowerOrBito();
     }
 
     resolveBout(defenderTook) {
@@ -438,6 +452,7 @@
       this.defenderIdx = this.nextActiveSeat(this.attackerIdx);
       this.turnSeatIdx = this.attackerIdx;
       this.passedThrowers.clear();
+      this.defenderTaking = false;
       this.table = this.createEmptyTable();
       this.phase = 'attack';
     }
@@ -476,6 +491,7 @@
         mySeatIdx: viewerIdx,
         attackerIdx: this.attackerIdx,
         defenderIdx: this.defenderIdx,
+        defenderTaking: this.defenderTaking,
         turnSeatIdx: this.turnSeatIdx,
         isMyTurn: (this.phase === 'attack' || this.phase === 'defend') && this.turnSeatIdx === viewerIdx,
         deckCount: this.deck.length,
@@ -508,7 +524,7 @@
             this.phase === 'attack' &&
             this.turnSeatIdx === viewerIdx &&
             this.table.pairs.length > 0 &&
-            this.getUnbeatenIndices().length === 0,
+            (this.defenderTaking || this.getUnbeatenIndices().length === 0),
           canTake: this.phase === 'defend' && this.defenderIdx === viewerIdx,
         },
         table: {
@@ -536,7 +552,7 @@
         return { action: 'durak_attack', cardId: sorted[0].id };
       }
 
-      if (game.canSeatThrowMore(seatIdx)) {
+      if (game.canSeatThrowMore(seatIdx, true)) {
         const allowed = game.getAllowedThrowInRanks();
         const candidates = p.hand
           .filter((c) => allowed.has(c.rank))
