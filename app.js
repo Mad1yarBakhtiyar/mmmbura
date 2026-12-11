@@ -66,6 +66,53 @@
     playTone(783.99, 0.3, 'triangle', 0.1, 0.3);
   };
 
+  // --- Background Club Lounge Music (Web Audio API, zero external MP3s!) ---
+  let musicEnabled = false;
+  let musicTimer = null;
+  let musicStep = 0;
+  const LOUNGE_CHORDS = [
+    [220.0, 261.63, 329.63, 392.0],   // Am7
+    [174.61, 220.0, 261.63, 329.63],  // Fmaj7
+    [196.0, 246.94, 293.66, 349.23],  // G7
+    [164.81, 196.0, 246.94, 293.66],  // Em7
+  ];
+
+  function playLoungeChord() {
+    if (!musicEnabled) return;
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const now = audioCtx.currentTime;
+    const chord = LOUNGE_CHORDS[musicStep % LOUNGE_CHORDS.length];
+    musicStep++;
+    chord.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.06);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.06);
+      gain.gain.linearRampToValueAtTime(0.022, now + i * 0.06 + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.9);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.06);
+      osc.stop(now + 3.0);
+    });
+  }
+
+  function setClubMusic(on) {
+    musicEnabled = Boolean(on);
+    if (btnMusic) btnMusic.classList.toggle('btn-music-on', musicEnabled);
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    if (musicEnabled) {
+      playLoungeChord();
+      musicTimer = setInterval(playLoungeChord, 3100);
+    }
+  }
+
   function generateRoomCode() {
     let code = '';
     for (let i = 0; i < 5; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
@@ -88,12 +135,15 @@
   const btnLogout = $('btn-logout');
 
   const navPlay = $('nav-play');
+  const navRooms = $('nav-rooms');
   const navFriends = $('nav-friends');
   const navRatings = $('nav-ratings');
   const friendsBadge = $('friends-badge');
   const viewPlay = $('view-play');
+  const viewRooms = $('view-rooms');
   const viewFriends = $('view-friends');
   const viewRatings = $('view-ratings');
+  const openRoomsList = $('open-rooms-list');
 
   const chooseGameBura = $('choose-game-bura');
   const chooseGameAzi = $('choose-game-azi');
@@ -234,10 +284,7 @@
   const tabAuthLogin = $('tab-auth-login');
   const tabAuthRegister = $('tab-auth-register');
   const authForm = $('auth-form');
-  const authUsernameGroup = $('auth-username-group');
   const authUsernameInput = $('auth-username');
-  const authEmailLabel = $('auth-email-label');
-  const authEmailInput = $('auth-email');
   const authPasswordInput = $('auth-password');
   const btnAuthSubmit = $('btn-auth-submit');
   const authHint = $('auth-hint');
@@ -251,6 +298,7 @@
   const selectedTableLabel = $('selected-table-label');
   const selectedAvatarLabel = $('selected-avatar-label');
   const vfxLayer = $('vfx-layer');
+  const btnMusic = $('btn-music');
   const btnSound = $('btn-sound');
   const toastContainer = $('toast-container');
 
@@ -529,13 +577,43 @@
 
   function switchLobbyTab(tab) {
     navPlay.classList.toggle('active', tab === 'play');
+    navRooms?.classList.toggle('active', tab === 'rooms');
     navFriends.classList.toggle('active', tab === 'friends');
     navRatings.classList.toggle('active', tab === 'ratings');
     viewPlay.classList.toggle('active', tab === 'play');
+    viewRooms?.classList.toggle('active', tab === 'rooms');
     viewFriends.classList.toggle('active', tab === 'friends');
     viewRatings.classList.toggle('active', tab === 'ratings');
+    if (tab === 'rooms') refreshOpenRooms();
     if (tab === 'friends') { refreshFriendsView(); startDmPolling(); } else stopDmPolling();
     if (tab === 'ratings') refreshFullLeaderboard();
+  }
+
+  async function refreshOpenRooms() {
+    if (!openRoomsList) return;
+    try {
+      const rooms = await BuraAuth.getOpenRooms();
+      if (!rooms || rooms.length === 0) {
+        openRoomsList.innerHTML = '<div class="empty-state">Открытых столов пока нет. Создайте свой во вкладке «🃏 Играть»!</div>';
+        return;
+      }
+      openRoomsList.innerHTML = '';
+      for (const r of rooms) {
+        const row = document.createElement('div');
+        row.className = 'lb-row';
+        row.innerHTML = `
+          <div>
+            <div class="lb-name">${escapeHtml(r.host_name)} • <strong>${escapeHtml(r.mode_label)}</strong></div>
+            <div class="lb-sub">Код: <strong>${escapeHtml(r.code)}</strong> • Игроков: ${r.current_players}/${r.max_players}</div>
+          </div>
+          <button class="btn btn-gold btn-sm" type="button">Войти</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => joinFriendRoom(r.code));
+        openRoomsList.appendChild(row);
+      }
+    } catch {
+      openRoomsList.innerHTML = '<div class="empty-state">Не удалось загрузить столы</div>';
+    }
   }
 
   // --- Turn Timer (10–40 sec) ---
@@ -650,6 +728,10 @@
       const row = document.createElement('div');
       row.className = 'lb-row';
       const rankClass = idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : '';
+      const badges = BuraAuth.getPlayerBadges ? BuraAuth.getPlayerBadges(p) : [];
+      const badgesHtml = badges.length > 0
+        ? `<span class="ach-badges">${badges.slice(0, 2).map((b) => `<span class="ach-pill" title="${escapeHtml(b.label)}">${b.icon}</span>`).join('')}</span>`
+        : '';
       if (gameType === 'azi') {
         const w = p.azi_wins || 0;
         const l = p.azi_losses || 0;
@@ -659,7 +741,7 @@
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
-              <div class="lb-name">${escapeHtml(p.username)}</div>
+              <div class="lb-name">${escapeHtml(p.username)}${badgesHtml}</div>
               <div class="lb-sub">Сыграно: <strong>${g}</strong> • Пораж.: ${l} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
@@ -674,7 +756,7 @@
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
-              <div class="lb-name">${escapeHtml(p.username)}</div>
+              <div class="lb-name">${escapeHtml(p.username)}${badgesHtml}</div>
               <div class="lb-sub">Сыграно: <strong>${g}</strong> • В дураках: ${l} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
@@ -690,7 +772,7 @@
           <div class="lb-left">
             <span class="lb-rank ${rankClass}">${idx + 1}</span>
             <div>
-              <div class="lb-name">${escapeHtml(p.username)}</div>
+              <div class="lb-name">${escapeHtml(p.username)}${badgesHtml}</div>
               <div class="lb-sub">Сыграно: <strong>${g}</strong> • ${w}W/${l}L • Очки: ${p.total_points} • 🎯 Шанс победы: <strong>${wr}%</strong></div>
             </div>
           </div>
@@ -888,6 +970,9 @@
   }
 
   function leaveToLobby(toastMsg = null, isError = false) {
+    if (netMode === 'host' && currentRoomCode) {
+      BuraAuth.removeOpenRoom(currentRoomCode).catch(() => {});
+    }
     if (guestConn && guestConn.open) { try { guestConn.send({ type: 'leave' }); } catch {} }
     for (const c of hostConns.values()) { if (c.open) { try { c.send({ type: 'leave' }); } catch {} } }
     cleanupNetwork();
@@ -1240,6 +1325,7 @@
       localGame.setPlayer(i, { id: `bot${i}`, name: label, isBot: true });
     }
     localGame.startMatch();
+    if (currentRoomCode) BuraAuth.removeOpenRoom(currentRoomCode).catch(() => {});
     syncAuthoritativeState();
     maybeScheduleBotTurn();
   }
@@ -1286,7 +1372,18 @@
     renderWaitingRoster();
 
     peer = new window.Peer(ROOM_PREFIX + currentRoomCode, PEER_CONFIG);
-    peer.on('open', () => showToast(`Комната ${currentRoomCode} создана!`));
+    peer.on('open', () => {
+      showToast(`Комната ${currentRoomCode} создана!`);
+      BuraAuth.publishOpenRoom({
+        code: currentRoomCode,
+        hostName: getPlayerName(),
+        gameType: activeGameType,
+        modeLabel: waitingTitle.textContent.replace(' — ждём друзей', ''),
+        deckTheme: selectedDeckTheme,
+        currentPlayers: 1,
+        maxPlayers: totalSeats,
+      }).catch(() => {});
+    });
 
     peer.on('connection', (incoming) => {
       if (localGame.phase !== 'waiting') {
@@ -1378,6 +1475,7 @@
       }
     }
     localGame.startMatch();
+    if (currentRoomCode) BuraAuth.removeOpenRoom(currentRoomCode).catch(() => {});
     syncAuthoritativeState();
     maybeScheduleBotTurn();
   }
@@ -2433,9 +2531,17 @@
         if (isAzi) {
           BuraAuth.recordAziResult({ won: gameState.matchWinnerSeatIdx === gameState.mySeatIdx }).then(() => refreshUserAndLeaderboards()).catch(() => {});
         } else {
-          const iWon = gameState.matchWinnerTeamIdx === gameState.myTeamIdx;
-          const ptsEarned = gameState.teams[gameState.myTeamIdx].totalMatchPoints || 0;
-          BuraAuth.recordBuraResult({ won: iWon, pointsEarned, buraCount: buraCountThisMatch }).then(() => refreshUserAndLeaderboards()).catch(() => {});
+          // Record ALL round wins from this match (e.g. if you won a match to 5 wins -> +5 wins in rating!)
+          const myTeam = gameState.teams[gameState.myTeamIdx];
+          const myWins = myTeam.wins || 0;
+          const oppWins = Math.max(0, ...gameState.teams.filter((_, idx) => idx !== gameState.myTeamIdx).map((t) => t.wins || 0));
+          const ptsEarned = myTeam.totalMatchPoints || 0;
+          BuraAuth.recordBuraResult({
+            winsAdd: myWins,
+            lossesAdd: oppWins,
+            pointsEarned: ptsEarned,
+            buraCount: buraCountThisMatch,
+          }).then(() => refreshUserAndLeaderboards()).catch(() => {});
         }
       }
       lastPhase = gameState.phase;
@@ -2569,8 +2675,10 @@
 
   // --- Event Listeners ---
   navPlay.addEventListener('click', () => switchLobbyTab('play'));
+  navRooms?.addEventListener('click', () => switchLobbyTab('rooms'));
   navFriends.addEventListener('click', () => switchLobbyTab('friends'));
   navRatings.addEventListener('click', () => switchLobbyTab('ratings'));
+  $('btn-refresh-open-rooms')?.addEventListener('click', refreshOpenRooms);
 
   function selectGameTypeUI(gType) {
     selectedGameType = gType;
@@ -2747,12 +2855,13 @@
   function setAuthTab(tab) {
     authMode = tab;
     const isReg = tab === 'register';
-    tabAuthLogin.classList.toggle('active', !isReg); tabAuthRegister.classList.toggle('active', isReg);
-    authModalTitle.textContent = isReg ? 'Регистрация' : 'Вход в аккаунт';
-    authUsernameGroup.classList.toggle('hidden', !isReg); authUsernameInput.required = isReg;
-    authEmailLabel.textContent = isReg ? 'Email' : BuraAuth.isCloud ? 'Email' : 'Email или Никнейм';
+    tabAuthLogin.classList.toggle('active', !isReg);
+    tabAuthRegister.classList.toggle('active', isReg);
+    authModalTitle.textContent = isReg ? 'Создать аккаунт' : 'Войти в аккаунт';
     btnAuthSubmit.textContent = isReg ? 'Создать аккаунт' : 'Войти';
-    authHint.textContent = BuraAuth.isCloud ? 'Подключено облако Supabase!' : 'Локальный режим.';
+    authHint.textContent = BuraAuth.isCloud
+      ? 'Почта не нужна — просто Никнейм и Пароль! Аккаунт сразу появится в общем рейтинге.'
+      : 'Локальный режим.';
   }
 
   btnOpenAuth.addEventListener('click', () => { setAuthTab('login'); authModal.classList.remove('hidden'); });
@@ -2766,19 +2875,24 @@
     btnAuthSubmit.disabled = true;
     try {
       if (authMode === 'register') {
-        await BuraAuth.register({ username: authUsernameInput.value, email: authEmailInput.value, password: authPasswordInput.value });
-        showToast('Аккаунт создан!');
+        await BuraAuth.register({ username: authUsernameInput.value, password: authPasswordInput.value });
+        showToast('Аккаунт создан и сохранён в базе!');
       } else {
-        await BuraAuth.login({ emailOrUsername: authEmailInput.value, password: authPasswordInput.value });
+        await BuraAuth.login({ username: authUsernameInput.value, password: authPasswordInput.value });
         showToast('Вы вошли в аккаунт!');
       }
-      authModal.classList.add('hidden'); authForm.reset();
+      authModal.classList.add('hidden');
+      authForm.reset();
       await refreshUserAndLeaderboards();
     } catch (err) { showToast(err?.message || 'Ошибка авторизации', true); }
     finally { btnAuthSubmit.disabled = false; }
   });
 
   btnLogout.addEventListener('click', async () => { await BuraAuth.logout(); activeFriend = null; showToast('Вы вышли из аккаунта'); await refreshUserAndLeaderboards(); });
+  btnMusic?.addEventListener('click', () => {
+    setClubMusic(!musicEnabled);
+    showToast(musicEnabled ? '🎵 Фоновая музыка включена' : '🎵 Музыка выключена');
+  });
   turnTimerBox?.addEventListener('click', () => {
     timerSide = timerSide === 'right' ? 'left' : 'right';
     localStorage.setItem('bura_timer_side', timerSide);
