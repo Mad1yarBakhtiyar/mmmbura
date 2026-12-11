@@ -1538,3 +1538,35 @@ select option { background: #10241c; color: #fff; }
   .cartoon-pip { font-size: 0.68rem; }
   .cartoon-ace-pip { font-size: 1.7rem; }
 }
+
+/* === V12: Clear Stacked Card Offset (bottom card rank & suit always visible!) === */
+.stacked-beat-card {
+  top: 30px !important;
+  left: 20px !important;
+  transform: rotate(7deg) !important;
+}
+.bura-stack-pair,
+.durak-pair-slot {
+  margin-right: 24px !important;
+  margin-bottom: 32px !important;
+}
+.bura-stack-pair .card-pts-tag,
+.durak-pair-slot .card-pts-tag {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .stacked-beat-card {
+    top: 24px !important;
+    left: 16px !important;
+    transform: rotate(7deg) !important;
+  }
+  .bura-stack-pair,
+  .durak-pair-slot {
+    margin-right: 18px !important;
+    margin-bottom: 26px !important;
+  }
+  .play-group-cards .card-pts-tag {
+    display: none;
+  }
+}
