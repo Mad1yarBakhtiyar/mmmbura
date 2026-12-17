@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const code = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura-online/engine-browser.js', 'utf8');
+const code = fs.readFileSync(new URL('../engine-browser.js', import.meta.url), 'utf8');
 const sandbox = { globalThis: {}, crypto: globalThis.crypto };
 sandbox.window = sandbox;
 vm.runInNewContext(code, sandbox);
@@ -80,7 +80,7 @@ assert.equal(pairing[1].def.rank, '10');
 console.log('✅ Сохранение порядка выбора карт при отбое: OK');
 
 // 4. Test Azi 27-card engine for 2, 3, and 4 players
-const aziCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura-online/azi-engine.js', 'utf8');
+const aziCode = fs.readFileSync(new URL('../azi-engine.js', import.meta.url), 'utf8');
 vm.runInNewContext(aziCode, sandbox);
 const { AziGame, chooseAziBotAction } = sandbox.AziCore;
 
@@ -168,7 +168,7 @@ assert.equal(
 console.log('✅ Бура для всех карт одной масти (даже не козырь): OK');
 
 // 8. Test Подкидной Дурак (2, 3, 4, 5, 6 players)
-const durakCode = fs.readFileSync('C:/Users/Madiy/.gemini/antigravity/scratch/bura-online/durak-engine.js', 'utf8');
+const durakCode = fs.readFileSync(new URL('../durak-engine.js', import.meta.url), 'utf8');
 vm.runInNewContext(durakCode, sandbox);
 const { DurakGame, chooseDurakBotAction } = sandbox.DurakCore;
 

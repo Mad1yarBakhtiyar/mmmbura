@@ -307,7 +307,7 @@
   let authMode = 'login';
   let selectedGameType = 'bura';
   let selectedDeckTheme = localStorage.getItem('bura_deck_theme') || 'classic';
-  let selectedTableTheme = localStorage.getItem('bura_table_theme') || 'emerald';
+  let selectedTableTheme = localStorage.getItem('bura_table_theme') || 'steppe';
   let selectedAvatarIdx = Number(localStorage.getItem('bura_avatar_idx')) || 0;
   let seatAvatarMap = {}; // seatIdx -> avatarIdx
   let beatStyle = localStorage.getItem('bura_beat_style') || 'stack'; // 'stack' (сверху) | 'side' (рядом)
@@ -359,27 +359,40 @@
   btnSound.textContent = soundEnabled ? '🔊' : '🔇';
 
   if (typeof window.Peer !== 'undefined') {
-    connectionBadge.textContent = '🟢 Онлайн готов (P2P + Бот)';
+    connectionBadge.textContent = 'Онлайн';
     connectionBadge.className = 'badge badge-connected';
   } else {
-    connectionBadge.textContent = '🟡 Офлайн (доступен Бот)';
+    connectionBadge.textContent = 'Офлайн';
     connectionBadge.className = 'badge badge-connecting';
   }
-  dbModeBadge.textContent = BuraAuth.isCloud ? '☁️ Supabase' : '💾 Локально';
+  dbModeBadge.textContent = BuraAuth.isCloud ? 'Общий рейтинг' : 'На устройстве';
   dbModeBadge.className = BuraAuth.isCloud ? 'badge badge-connected' : 'badge';
 
   function syncBeatStyleUI() {
     if (beatStyleSelect) beatStyleSelect.value = beatStyle;
-    if (btnBeatStyle) btnBeatStyle.textContent = beatStyle === 'stack' ? '🃏 Сверху' : '🃏 Рядом';
+    if (btnBeatStyle) btnBeatStyle.textContent = beatStyle === 'stack' ? 'Сверху' : 'Рядом';
   }
   syncBeatStyleUI();
 
-  const TABLE_THEME_NAMES = { emerald: 'Изумруд', ruby: 'Рубин', neon: 'Неон' };
+  const TABLE_THEME_NAMES = {
+    steppe: 'Дала', city: 'Киберпанк', vip: 'VIP Клуб', islands: 'Тропики', west: 'Дикий Запад', mafia: 'Мафия',
+    emerald: 'Изумруд', ruby: 'Рубин', neon: 'Неон'
+  };
+  if (!Object.hasOwn(TABLE_THEME_NAMES, selectedTableTheme)) selectedTableTheme = 'steppe';
+  $('scene-picker').innerHTML = Object.entries(TABLE_THEME_NAMES).map(([id, name]) =>
+    `<button type="button" class="table-theme-option" data-table-theme="${id}">
+      <span class="scene-art" aria-hidden="true"></span><span>${name}</span>
+    </button>`
+  ).join('');
+  const tableMotion = new window.TableMotion(feltTableEl);
+
 
   function syncTableThemeUI() {
-    if (feltTableEl) feltTableEl.dataset.tableTheme = selectedTableTheme;
+    feltTableEl.dataset.tableTheme = selectedTableTheme;
+    $('club-preview').dataset.tableTheme = selectedTableTheme;
     document.querySelectorAll('.table-theme-option').forEach((b) => {
       b.classList.toggle('active', b.dataset.tableTheme === selectedTableTheme);
+      b.setAttribute('aria-pressed', String(b.dataset.tableTheme === selectedTableTheme));
     });
     if (selectedTableLabel) selectedTableLabel.textContent = `${TABLE_THEME_NAMES[selectedTableTheme] || 'Изумруд'} ▾`;
   }
@@ -392,6 +405,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `avatar-option${idx === selectedAvatarIdx ? ' active' : ''}`;
+      btn.setAttribute("aria-pressed", String(idx === selectedAvatarIdx));
       btn.innerHTML = `<div class="char-avatar">${ch.svg}</div><span>${escapeHtml(ch.title)}</span>`;
       btn.addEventListener('click', () => {
         selectedAvatarIdx = idx;
@@ -402,6 +416,7 @@
       });
       avatarPickerGrid.appendChild(btn);
     });
+    $('club-preview').innerHTML = getAvatarSvg(selectedAvatarIdx);
     if (selectedAvatarLabel) {
       selectedAvatarLabel.textContent = `${CHARACTERS[selectedAvatarIdx]?.title.split(' ')[0] || 'Дон'} ▾`;
     }
@@ -457,7 +472,7 @@
     if (gameState && seatIdx === gameState.mySeatIdx) return getAvatarSvg(selectedAvatarIdx);
     if (seatAvatarMap[seatIdx] !== undefined) return getAvatarSvg(seatAvatarMap[seatIdx]);
     // Ensure opponent doesn't accidentally look identical to player!
-    const fallbackIdx = seatIdx === selectedAvatarIdx ? (seatIdx + 1) % CHARACTERS.length : seatIdx;
+    const fallbackIdx = (selectedAvatarIdx + (seatIdx - gameState.mySeatIdx + gameState.seats.length) % gameState.seats.length) % CHARACTERS.length;
     return getAvatarSvg(fallbackIdx);
   }
 
@@ -954,6 +969,7 @@
     currentRoomCode = null;
     gameState = null;
     netMode = null;
+    tableMotion.reset();
     lastPhase = null;
     lastDealSeq = 0;
     lastPlaySeq = 0;
@@ -990,7 +1006,7 @@
     renderGame();
     if (netMode === 'host') {
       for (const [seatIdx, c] of hostConns.entries()) {
-        if (c && c.open) c.send({ type: 'game_state', roomCode: currentRoomCode, state: localGame.getStateForPlayer(seatIdx) });
+        if (c && c.open) c.send({ type: 'game_state', avatars: { ...seatAvatarMap, 0: selectedAvatarIdx }, roomCode: currentRoomCode, state: localGame.getStateForPlayer(seatIdx) });
       }
     }
   }
@@ -1519,6 +1535,7 @@
             : 'Вы в комнате — ждём остальных…';
           renderWaitingRoster();
         } else if (data.type === 'game_state') {
+          seatAvatarMap = data.avatars || {};
           gameState = data.state;
           activeGameType = gameState.gameType || 'bura';
           renderGame();
@@ -1610,14 +1627,36 @@
   const isRedSuit = (suit) => suit === 'hearts' || suit === 'diamonds';
   const currentDeckTheme = () => gameState?.options?.deckTheme || selectedDeckTheme || 'classic';
 
-  function createCardElement(card, { trumpSuit = null, selectable = false, selectedOrder = 0, showPoints = true, dealDelayMs = null, throwAnim = false, illegal = false, onClick = null, draggable = false } = {}) {
+
+  // Keep one large suit on the small cards in the trick and use a full layout in hand.
+  function classicFace(rank, suit) {
+    const count = Number(rank);
+    const marks = [];
+    if (count >= 2 && count <= 10) {
+      const rows = count >= 9 ? [16, 39, 61, 84] : count >= 6 ? [16, 50, 84] : [16, 84];
+      for (const y of rows) {
+        for (const x of count < 4 ? [30] : [15, 45]) marks.push([x, y]);
+      }
+      if ([3, 5, 9].includes(count)) marks.push([30, 50]);
+      if ([7, 8, 10].includes(count)) marks.push([30, 32]);
+      if ([8, 10].includes(count)) marks.push([30, 68]);
+    }
+    const face = marks.length
+      ? marks.map(([x, y]) => `<text transform="translate(${x} ${y}) rotate(${y > 50 ? 180 : 0})" y="7">${suit}</text>`).join('')
+      : `<path d="M30 5 58 50 30 95 2 50Z" fill="none" stroke="currentColor" opacity=".32"/>
+         <text x="30" y="64" font-size="44">${suit}</text>
+         ${rank === 'A' ? '' : '<path d="M17 25 14 12 24 18 30 7 36 18 46 12 43 25Z" fill="#cf9536"/>'}`;
+    return `<svg class="classic-face" viewBox="0 0 60 100" aria-hidden="true">${face}</svg>`;
+  }
+
+  function createCardElement(card, { trumpSuit = null, selectable = false, selectedOrder = 0, showPoints = true, throwAnim = false, illegal = false, onClick = null, draggable = false } = {}) {
     const el = document.createElement('div');
     el.className = 'card';
+    el.dataset.cardId = card.id;
     if (isRedSuit(card.suit)) el.classList.add('red');
     if (trumpSuit && card.suit === trumpSuit) el.classList.add('trump-card-glow');
     if (selectedOrder > 0) el.classList.add('selected');
     if (illegal) el.classList.add('azi-illegal');
-    if (dealDelayMs !== null) { el.classList.add('card-deal-anim'); el.style.animationDelay = `${dealDelayMs}ms`; }
     if (throwAnim) el.classList.add('card-throw-anim');
 
     const themeId = currentDeckTheme();
@@ -1633,12 +1672,26 @@
         ${!usedSprite ? `
           <div class="card-corner"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
           <div class="card-center-suit">${suitSym}</div>
+          ${classicFace(card.rank, suitSym)}
           <div class="card-corner bottom"><span class="card-rank">${rankText}</span><span class="card-suit-sm">${suitSym}</span></div>
         ` : ''}
         ${showPoints && card.points > 0 ? `<span class="card-pts-tag">+${card.points}</span>` : ''}
       `;
     }
 
+    if (selectable && !illegal) {
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', (RANK_LABELS[card.rank] || card.rank) + ' ' + SUIT_SYMBOLS[card.suit]);
+      el.setAttribute('aria-pressed', String(selectedOrder > 0));
+      el.addEventListener('keydown', event => {
+        if (!['Enter', ' '].includes(event.key) || event.repeat || !gameState?.isMyTurn) return;
+        event.preventDefault();
+        const index = [...myHandEl.children].indexOf(el);
+        (onClick || handleBuraCardClick)(card);
+        myHandEl.children[index]?.focus({ preventScroll: true });
+      });
+    }
     if (draggable && selectable && !illegal) {
       attachCardDrag(el, card, onClick);
     } else if (selectable && !illegal) {
@@ -1647,11 +1700,10 @@
     return el;
   }
 
-  function createCardBackElement({ dealDelayMs = null, throwAnim = false } = {}) {
+  function createCardBackElement({ throwAnim = false } = {}) {
     const el = document.createElement('div');
     el.className = 'card-back';
     applyBackSprite(el, currentDeckTheme());
-    if (dealDelayMs !== null) { el.classList.add('card-deal-anim'); el.style.animationDelay = `${dealDelayMs}ms`; }
     if (throwAnim) el.classList.add('card-throw-anim');
     return el;
   }
@@ -1683,7 +1735,7 @@
           dragging = true;
           cardEl.classList.add('dragging-source');
           ghost = cardEl.cloneNode(true);
-          ghost.classList.remove('dragging-source', 'selected', 'card-deal-anim');
+          ghost.classList.remove('dragging-source', 'selected');
           ghost.classList.add('drag-ghost');
           ghost.style.width = `${cardEl.offsetWidth}px`;
           ghost.style.height = `${cardEl.offsetHeight}px`;
@@ -1800,7 +1852,7 @@
               dragAttackCards.push(card);
               selectedCardIds = [];
               renderGameTableCards(false);
-              renderBuraHandAndActions(false);
+              renderBuraHandAndActions();
             }
           }
           return;
@@ -1819,7 +1871,7 @@
                 selectedCardIds = [];
               } else {
                 showToast(`Выберите ещё ${needed - selectedCardIds.length} карт(ы) для сброса`);
-                renderBuraHandAndActions(false);
+                renderBuraHandAndActions();
               }
             }
             return;
@@ -1836,7 +1888,7 @@
               dispatchMyAction({ type: 'defend', cardIds: orderedIds, mode: 'beat' });
             } else {
               renderGameTableCards(false);
-              renderBuraHandAndActions(false);
+              renderBuraHandAndActions();
             }
           } else if (hoveredSlot && !hoveredSlot.beats) {
             showToast('Эта карта не бьёт карту соперника! Перетащи в «Скинуть втёмную» или возьми карту старше.', true);
@@ -1861,7 +1913,7 @@
         selectedCardIds.push(card.id);
       }
       playTone(430, 0.04, 'sine', 0.04);
-      renderBuraHandAndActions(false);
+      renderBuraHandAndActions();
     } else if (gameState.phase === 'defend') {
       const needed = gameState.table.attackCount;
       if (idx !== -1) selectedCardIds.splice(idx, 1);
@@ -1870,7 +1922,7 @@
         selectedCardIds.push(card.id);
       }
       playTone(430, 0.04, 'sine', 0.04);
-      renderBuraHandAndActions(false);
+      renderBuraHandAndActions();
     }
   }
 
@@ -1881,7 +1933,8 @@
     if (n === 0) return;
 
     const cardW = cards[0].offsetWidth || (window.innerWidth <= 640 ? 62 : 86);
-    const availW = Math.max(200, Math.min((myHandEl.parentElement?.clientWidth || window.innerWidth) - 24, window.innerWidth - 32));
+    const fanMargin = Math.min(84, n * 12);
+    const availW = Math.max(200, (myHandEl.parentElement?.clientWidth || window.innerWidth) - fanMargin);
     const maxStep = cardW * 0.66;
     const fitStep = n > 1 ? (availW - cardW) / (n - 1) : cardW;
     const step = Math.max(14, Math.min(maxStep, fitStep));
@@ -1928,7 +1981,7 @@
   }
   window.addEventListener('resize', () => { if (gameState) applyHandFan(); });
 
-  function renderBuraHandAndActions(animateDeal = false) {
+  function renderBuraHandAndActions() {
     const usedByDrag = new Set([
       ...dragBeatMap.values().map((c) => c.id),
       ...dragAttackCards.map((c) => c.id),
@@ -1946,7 +1999,6 @@
         selectable: canSelect,
         draggable: canSelect,
         selectedOrder: selIdx !== -1 ? selIdx + 1 : 0,
-        dealDelayMs: animateDeal ? i * 95 : null,
       }));
     });
 
@@ -1976,7 +2028,7 @@
     const selectedCards = selectedCardIds.map((id) => hand.find((c) => c.id === id)).filter(Boolean);
     if (isAttack) {
       btnAttack.disabled = selectedCards.length < 1;
-      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Перетащи карту или выбери';
+      btnAttack.textContent = selectedCards.length > 0 ? `Пойти (${selectedCards.length})` : 'Пойти';
     }
     if (isDefend) {
       const needed = gameState.table.attackCount;
@@ -1985,15 +2037,15 @@
       const partnerWinning = gameState.options.mode === '2v2' && gameState.table.currentWinningTeam === gameState.myTeamIdx;
 
       btnBeat.disabled = !beats;
-      btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить (перетащи на карту)';
+      btnBeat.textContent = beats ? '✓ Побить и забрать' : 'Побить';
       btnDiscard.disabled = !exactCount;
       btnDiscard.textContent = !exactCount
-        ? `Выбери ${needed} карт(ы) для сброса`
-        : partnerWinning ? `🤝 Дать очки напарнику (${needed})` : `🙈 Скинуть втёмную (${needed})`;
+        ? `Сбросить (${selectedCards.length}/${needed})`
+        : partnerWinning ? `🤝 Дать очки напарнику (${needed})` : `Скинуть втёмную (${needed})`;
     }
   }
 
-  function renderAziHandAndActions(animateDeal = false) {
+  function renderAziHandAndActions() {
     const hand = gameState.me.hand || [];
     const legalSet = new Set(gameState.me.legalCardIds || []);
     const canPlay = gameState.phase === 'play' && gameState.isMyTurn && !gameState.me.folded;
@@ -2008,7 +2060,6 @@
         draggable: canPlay && isLegal,
         illegal: canPlay && !isLegal,
         showPoints: false,
-        dealDelayMs: animateDeal ? i * 95 : null,
         onClick: (c) => dispatchMyAction({ type: 'azi_play', cardId: c.id }),
       }));
     });
@@ -2045,7 +2096,7 @@
     applyHandFan();
   }
 
-  function renderDurakHandAndActions(animateDeal = false) {
+  function renderDurakHandAndActions() {
     const hand = gameState.me.hand || [];
     const legalSet = new Set(gameState.me.legalCardIds || []);
     const canPlay = gameState.isMyTurn && (gameState.phase === 'attack' || gameState.phase === 'defend');
@@ -2060,7 +2111,6 @@
         draggable: canPlay && isLegal,
         illegal: canPlay && !isLegal,
         showPoints: false,
-        dealDelayMs: animateDeal ? i * 75 : null,
         onClick: () => {}, // В Дураке карты только перетаскиваются — касание просто приоткрывает карту в руке!
       }));
     });
@@ -2086,7 +2136,7 @@
     applyHandFan();
   }
 
-  function renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal) {
+  function renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa) {
     seatZoneTop.innerHTML = '';
     seatZoneLeft.innerHTML = '';
     seatZoneRight.innerHTML = '';
@@ -2100,6 +2150,7 @@
 
     const buildSeatEl = (seat) => {
       const box = document.createElement('div');
+      box.dataset.seat = seat.seatIdx;
       box.className = `opp-seat-card${seat.isTurn ? ' active-turn' : ''}${seat.folded || seat.out ? ' folded-seat' : ''}`;
 
       let badgeHtml = '';
@@ -2134,7 +2185,7 @@
             <div class="player-name-row">
               <span>${escapeHtml(seat.name)}</span>
               ${badgeHtml}
-              ${seat.isTurn ? '<span class="turn-tag">Ходит</span>' : ''}
+              ${seat.isTurn && !(isDurak && seat.isAttacker) ? '<span class="turn-tag">Ходит</span>' : ''}
             </div>
             <div class="player-stats">${statsHtml}</div>
           </div>
@@ -2159,14 +2210,14 @@
       const created = [];
       if (seat.hand) {
         seat.hand.slice(0, 7).forEach((c, i) => {
-          const el = createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false, dealDelayMs: animateDeal ? i * 70 : null });
+          const el = createCardElement(c, { trumpSuit: gameState.trumpSuit, showPoints: false });
           created.push(el);
           handWrap.appendChild(el);
         });
       } else {
         const showCount = Math.min(seat.handCount, 6);
         for (let i = 0; i < showCount; i++) {
-          const el = createCardBackElement({ dealDelayMs: animateDeal ? i * 70 : null });
+          const el = createCardBackElement();
           created.push(el);
           handWrap.appendChild(el);
         }
@@ -2270,7 +2321,7 @@
           slot.className = 'table-card-slot bura-stack-pair';
           if (isMyDefend) slot.dataset.targetIdx = String(cardIdx);
           slot.appendChild(createCardElement(pair.atk, { trumpSuit: gameState.trumpSuit }));
-          const defEl = createCardElement(pair.def, { trumpSuit: gameState.trumpSuit, throwAnim: animateThrow });
+          const defEl = createCardElement(pair.def, { trumpSuit: gameState.trumpSuit, throwAnim: animateThrow && latestBeat === plays.at(-1) });
           defEl.classList.add('stacked-beat-card');
           slot.appendChild(defEl);
           if (isMyDefend && dragBeatMap.has(cardIdx)) {
@@ -2354,7 +2405,8 @@
     const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
     if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : isDurak ? 5 : gameState.options.handSize); }
     const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
-    if (animateThrow) { lastPlaySeq = gameState.table.lastPlaySeq; playThrowSound(); }
+    lastPlaySeq = gameState.table.lastPlaySeq;
+    if (animateThrow) playThrowSound();
 
     // Trigger BURA MEME (IMG_3555.PNG) for EVERYONE when someone drops Bura!
     if (!isAzi && !isDurak && gameState.buraEventSeq > lastBuraEventSeq) {
@@ -2374,6 +2426,7 @@
 
     waitingOverlay.classList.toggle('hidden', gameState.phase !== 'waiting');
     chatPanel.classList.toggle('hidden', netMode === 'bot');
+    $('btn-copy-invite').classList.toggle('hidden', netMode === 'bot');
     buraScoreboard.classList.toggle('hidden', isAzi || isDurak || isBuraFfa);
     aziScoreboard.classList.toggle('hidden', !isAzi);
 
@@ -2406,7 +2459,7 @@
       scoreTarget.textContent = `(до ${gameState.options.targetWins})`;
     }
 
-    renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa, animateDeal);
+    renderOpponentsRing(isAzi, isDurak, isBura2v2, isBuraFfa);
 
     if (myAvatarEl) myAvatarEl.innerHTML = getSeatAvatar(gameState.mySeatIdx);
     if (feltTableEl) feltTableEl.classList.toggle('my-turn-glow', Boolean(gameState.isMyTurn));
@@ -2454,7 +2507,7 @@
           : isNeighbor
           ? `Ждём «Бито» от соседа: ${activePlayer.name}…`
           : `Ходит ${activePlayer.name}…`;
-      } else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? (gameState.me.canTransfer ? 'Отбивайтесь, нажмите «↪ Перевести» или «📥 Взять»' : 'Отбивайтесь: перетащите карту прямо на карту соперника или нажмите «📥 Взять»') : `Отбивается ${activePlayer.name}…`;
+      } else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? (gameState.me.canTransfer ? 'Отбейтесь, переведите или возьмите' : 'Побейте карту или возьмите её') : `Отбивается ${activePlayer.name}…`;
       else if (gameState.phase === 'bout_end') statusBanner.textContent = gameState.table.outcomeText || 'Заход завершён';
       else statusBanner.textContent = 'Игра завершена';
 
@@ -2466,7 +2519,7 @@
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
       else if (gameState.me.spectating) statusBanner.textContent = '👁 Переигровка AZI — у вас 0 взяток, вы наблюдаете за раздачей!';
       else if (gameState.phase === 'bidding') statusBanner.textContent = gameState.isMyTurn ? `Торги (сейчас ${gameState.currentHits} уд.): Играю, Поднять (5–200) или Сбросить` : `Торги: думает ${activePlayer.name}…`;
-      else if (gameState.phase === 'play') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход: перетащите карту на стол или нажмите на неё' : `Ходит ${activePlayer.name}…`;
+      else if (gameState.phase === 'play') statusBanner.textContent = gameState.isMyTurn ? 'Нажмите на карту или перетащите её на стол' : `Ходит ${activePlayer.name}…`;
       else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${gameState.seats[gameState.table.trickWinnerSeat].name}!`;
       else statusBanner.textContent = 'Раунд завершён';
 
@@ -2477,8 +2530,8 @@
       } else trickOutcomeEl.classList.add('hidden');
     } else {
       if (gameState.phase === 'waiting') statusBanner.textContent = 'Ожидание игроков…';
-      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? 'Ваш ход: перетащите карту на стол (или выберите несколько одной масти)' : `Ходит ${activePlayer.name}…`;
-      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? `Перетащите карту прямо на карту соперника чтобы побить, или скиньте втёмную!` : `Отвечает ${activePlayer.name}…`;
+      else if (gameState.phase === 'attack') statusBanner.textContent = gameState.isMyTurn ? 'Выберите одну или несколько карт одной масти' : `Ходит ${activePlayer.name}…`;
+      else if (gameState.phase === 'defend') statusBanner.textContent = gameState.isMyTurn ? `Накройте карты соперника или сбросьте свои втёмную` : `Отвечает ${activePlayer.name}…`;
       else if (gameState.phase === 'trick_result') statusBanner.textContent = `Взятку забирает ${gameState.seats[gameState.table.trickWinnerSeat].name}!`;
       else statusBanner.textContent = 'Партия завершена';
 
@@ -2548,9 +2601,10 @@
     }
 
     if (!gameState.isMyTurn) { selectedCardIds = []; dragAttackCards = []; dragBeatMap.clear(); }
-    if (isAzi) renderAziHandAndActions(animateDeal);
-    else if (isDurak) renderDurakHandAndActions(animateDeal);
-    else renderBuraHandAndActions(animateDeal);
+    if (isAzi) renderAziHandAndActions();
+    else if (isDurak) renderDurakHandAndActions();
+    else renderBuraHandAndActions();
+    tableMotion.update(gameState, animateDeal, animateThrow);
     renderSummaryModal();
   }
 
@@ -2631,6 +2685,12 @@
       }
     }
 
+    const hero = $('summary-hero');
+    hero.innerHTML = getAvatarSvg(selectedAvatarIdx);
+    const tie = isAzi ? sum.isAziTie : !isDurak && sum.winnerTeamIdx === null;
+    if (tie) delete hero.dataset.mood;
+    else hero.dataset.mood = iWonThis ? 'win' : 'loss';
+
     // Optional Victory Meme button (IMG_3554.PNG) — works in BOTH Bura and Azi when you win!
     btnSendWinMeme.classList.toggle('hidden', !iWonThis);
     btnSendWinMeme.disabled = winMemeSentForRound;
@@ -2680,11 +2740,29 @@
   navRatings.addEventListener('click', () => switchLobbyTab('ratings'));
   $('btn-refresh-open-rooms')?.addEventListener('click', refreshOpenRooms);
 
+  const setup = document.querySelector('.setup');
+  const compactLobby = window.matchMedia('(max-width: 760px)');
+  setup.open = !compactLobby.matches;
+  compactLobby.addEventListener('change', event => { setup.open = !event.matches; });
+
+  function updateSetupInfo() {
+    const mode = selectedGameType === 'bura' ? $('game-mode') : $('azi-players');
+    const option = selectedGameType === 'durak' ? $('durak-mode') : $('target-wins');
+    $('setup-info').textContent = [mode, option, $('turn-timeout')]
+      .map(select => select.selectedOptions[0].textContent).join(' · ');
+  }
+  setup.addEventListener('change', updateSetupInfo);
+  updateSetupInfo();
+
   function selectGameTypeUI(gType) {
     selectedGameType = gType;
+    updateSetupInfo();
     chooseGameBura.classList.toggle('active', gType === 'bura');
     chooseGameAzi.classList.toggle('active', gType === 'azi');
     chooseGameDurak.classList.toggle('active', gType === 'durak');
+    for (const button of [chooseGameBura, chooseGameAzi, chooseGameDurak]) {
+      button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+    }
     buraSettingsBox.classList.toggle('hidden', gType !== 'bura');
     aziSettingsBox.classList.toggle('hidden', gType === 'bura');
     if (aziDeckInfoGroup) aziDeckInfoGroup.classList.toggle('hidden', gType !== 'azi');
@@ -2699,6 +2777,7 @@
   $('btn-close-decks')?.addEventListener('click', () => decksModal?.classList.add('hidden'));
   decksModal?.addEventListener('click', (e) => { if (e.target === decksModal) decksModal.classList.add('hidden'); });
 
+  $('btn-scene').addEventListener('click', () => tablesModal.classList.remove('hidden'));
   $('btn-open-tables')?.addEventListener('click', () => tablesModal?.classList.remove('hidden'));
   $('btn-close-tables')?.addEventListener('click', () => tablesModal?.classList.add('hidden'));
   tablesModal?.addEventListener('click', (e) => { if (e.target === tablesModal) tablesModal.classList.add('hidden'); });
@@ -2753,7 +2832,7 @@
   btnDragUndo.addEventListener('click', () => {
     dragAttackCards = [];
     renderGameTableCards(false);
-    renderBuraHandAndActions(false);
+    renderBuraHandAndActions();
   });
   btnBeat.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'beat' }); selectedCardIds = []; } });
   btnDiscard.addEventListener('click', () => { if (selectedCardIds.length) { dispatchMyAction({ type: 'defend', cardIds: [...selectedCardIds], mode: 'discard' }); selectedCardIds = []; } });

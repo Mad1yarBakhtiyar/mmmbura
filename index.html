@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b2d1f" />
+  <meta name="theme-color" content="#10111c" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Бура Клуб" />
@@ -21,18 +21,15 @@
     <section id="lobby-screen" class="screen active">
       <div class="lobby-container">
         <header class="lobby-header">
-          <div class="brand">
-            <div class="brand-suits" aria-hidden="true">
-              <span class="suit-black">♠</span>
-              <span class="suit-red">♥</span>
-              <span class="suit-red">♦</span>
-              <span class="suit-black">♣</span>
-            </div>
-            <div>
-              <h1>БУРА • АЗИ • ДУРАК</h1>
-              <p class="subtitle">Бура (1×1, 2×2, 4 FFA) • Ази (2–6 чел.) • Подкидной Дурак (2–6 чел.)</p>
-            </div>
-          </div>
+          <div class="brand"><img src="assets/icon.svg" width="44" alt=""><h1>Бура<span>Клуб</span></h1></div>
+          <nav class="main-nav">
+          <button id="nav-play" class="nav-tab active" type="button"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11" /> <line x1="8" x2="8" y1="9" y2="13" /> <line x1="15" x2="15.01" y1="12" y2="12" /> <line x1="18" x2="18.01" y1="10" y2="10" /> <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5" /></svg> Играть</button>
+          <button id="nav-rooms" class="nav-tab" type="button"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></svg> Столы</button>
+          <button id="nav-friends" class="nav-tab" type="button">
+            <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></svg> Друзья <span id="friends-badge" class="nav-badge hidden">0</span>
+          </button>
+          <button id="nav-ratings" class="nav-tab" type="button"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /> <path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /> <path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /> <path d="M4 22h16" /> <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /> <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg> Рейтинг</button>
+        </nav>
           <div class="header-meta">
             <span id="connection-badge" class="badge badge-connecting">Загрузка…</span>
             <div id="user-pill" class="user-pill hidden">
@@ -40,55 +37,46 @@
               <span id="user-pill-stats" class="user-pill-stats">🏆0</span>
               <button id="btn-logout" class="btn btn-ghost btn-xs" type="button">Выйти</button>
             </div>
-            <button id="btn-open-auth" class="btn btn-gold btn-sm" type="button">👤 Войти / Создать акк</button>
-            <button id="btn-rules-lobby" class="btn btn-ghost btn-sm" type="button">Правила</button>
+            <button id="btn-open-auth" class="btn btn-gold btn-sm" type="button"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><circle cx="12" cy="8" r="5" /> <path d="M20 21a8 8 0 0 0-16 0" /></svg> Войти</button>
+            <button id="btn-rules-lobby" aria-label="Правила" class="btn btn-ghost btn-sm" type="button"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg> Правила</button>
           </div>
         </header>
 
-        <!-- Main Lobby Navigation -->
-        <nav class="main-nav">
-          <button id="nav-play" class="nav-tab active" type="button">🃏 Играть</button>
-          <button id="nav-rooms" class="nav-tab" type="button">🌐 Открытые столы</button>
-          <button id="nav-friends" class="nav-tab" type="button">
-            👥 Друзья <span id="friends-badge" class="nav-badge hidden">0</span>
-          </button>
-          <button id="nav-ratings" class="nav-tab" type="button">🏆 Рейтинг</button>
-        </nav>
 
         <!-- TAB 1: PLAY -->
         <div id="view-play" class="lobby-view active">
+          <div class="play-heading"><h2>Выберите игру</h2></div>
+          <div class="game-switch">
+            <button id="choose-game-bura" class="game-switch-btn active" aria-pressed="true" type="button">
+              <img src="assets/bura.svg" alt="">
+              <span class="gs-title">Бура</span>
+              <span class="gs-sub"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></svg> 2 или 4 игрока</span>
+              <span class="tick"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
+            </button>
+            <button id="choose-game-azi" class="game-switch-btn" aria-pressed="false" type="button">
+              <img src="assets/azi.svg" alt="">
+              <span class="gs-title">Ази</span>
+              <span class="gs-sub"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></svg> 2–6 игроков</span>
+              <span class="tick"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
+            </button>
+            <button id="choose-game-durak" class="game-switch-btn" aria-pressed="false" type="button">
+              <img src="assets/durak.svg" alt="">
+              <span class="gs-title">Дурак</span>
+              <span class="gs-sub"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></svg> 2–6 игроков</span>
+              <span class="tick"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></span>
+            </button>
+          </div>
           <div class="lobby-grid">
-            <div class="panel">
-              <h2>Выбор игры и стола</h2>
-
-              <div class="game-switch game-switch-3">
-                <button id="choose-game-bura" class="game-switch-btn active" type="button">
-                  <span class="gs-title">🃏 БУРА</span>
-                  <span class="gs-sub">До конца / &gt;60 очк.</span>
-                </button>
-                <button id="choose-game-azi" class="game-switch-btn" type="button">
-                  <span class="gs-title">🔥 АЗИ</span>
-                  <span class="gs-sub">27 карт • Удары 3–200</span>
-                </button>
-                <button id="choose-game-durak" class="game-switch-btn" type="button">
-                  <span class="gs-title">🤡 ДУРАК</span>
-                  <span class="gs-sub">Подкидной • 2–6 чел.</span>
-                </button>
-              </div>
-
-              <div class="form-group">
-                <label for="player-name">Имя за столом</label>
-                <input id="player-name" type="text" maxlength="20" placeholder="Введите имя…" />
-              </div>
-
+            <details class="panel setup" open>
+              <summary><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></svg> Настройки стола<span id="setup-info"></span></summary>
               <!-- Bura-only settings -->
               <div id="bura-settings-box" class="settings-row">
                 <div class="form-group">
-                  <label for="game-mode">Режим Буры</label>
+                  <label for="game-mode">Режим игры</label>
                   <select id="game-mode">
-                    <option value="1v1" selected>1 на 1 (Дуэль)</option>
-                    <option value="2v2">2 на 2 (Командная битва)</option>
-                    <option value="ffa4">4 игрока (Каждый сам за себя)</option>
+                    <option value="1v1" selected>Дуэль 1 × 1</option>
+                    <option value="2v2">Команды 2 × 2</option>
+                    <option value="ffa4">Каждый за себя</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -115,7 +103,7 @@
                 </div>
                 <div id="azi-deck-info-group" class="form-group">
                   <label>Формат колоды</label>
-                  <input id="multi-deck-info" type="text" value="27 карт (3 масти: ♥ ♦ ♠)" disabled />
+                  <input id="multi-deck-info" type="text" value="27 карт · ♥ ♦ ♠" disabled />
                 </div>
               </div>
 
@@ -132,17 +120,17 @@
                 <div class="form-group">
                   <label for="durak-mode">Режим Дурака</label>
                   <select id="durak-mode">
-                    <option value="podkidnoy" selected>Подкидной (соседи подкидывают)</option>
-                    <option value="perevodnoy">Переводной (можно переводить!)</option>
+                    <option value="podkidnoy" selected>Подкидной</option>
+                    <option value="perevodnoy">Переводной</option>
                   </select>
                 </div>
               </div>
 
               <div class="settings-row">
                 <div class="form-group">
-                  <label for="target-wins">Матч до побед</label>
+                  <label for="target-wins">Длина матча</label>
                   <select id="target-wins">
-                    <option value="1">1 победа (быстрая)</option>
+                    <option value="1">До 1 победы</option>
                     <option value="3" selected>До 3 побед</option>
                     <option value="5">До 5 побед</option>
                   </select>
@@ -161,14 +149,14 @@
 
               <div class="settings-row">
                 <div id="show-score-group" class="form-group">
-                  <label for="show-score">Подсчёт очков в Буре</label>
+                  <label for="show-score">Очки</label>
                   <select id="show-score">
-                    <option value="true" selected>Показывать свои очки</option>
-                    <option value="false">По памяти (хардкор)</option>
+                    <option value="true" selected>Показывать мои</option>
+                    <option value="false">По памяти</option>
                   </select>
                 </div>
                 <div class="form-group">
-                  <label for="beat-style-select">Как отображать отбой</label>
+                  <label for="beat-style-select">Отбой</label>
                   <select id="beat-style-select">
                     <option value="stack" selected>Сверху на карту</option>
                     <option value="side">Рядом друг с другом</option>
@@ -178,33 +166,40 @@
 
               <!-- Collapsed Visual Customization Row: Decks, Table Theme, Avatar -->
               <div class="custom-pickers-row">
+                <div id="club-preview" aria-hidden="true"></div>
                 <button id="btn-open-decks" class="btn btn-ghost deck-open-btn" type="button">
-                  <span>🎨 Колода</span>
+                  <span><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg> Колода</span>
                   <strong id="selected-deck-label">Классика ▾</strong>
                 </button>
                 <button id="btn-open-tables" class="btn btn-ghost deck-open-btn" type="button">
-                  <span>🪑 Стол</span>
+                  <span><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" /> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /></svg> Стол</span>
                   <strong id="selected-table-label">Изумруд ▾</strong>
                 </button>
                 <button id="btn-open-avatars" class="btn btn-ghost deck-open-btn" type="button">
-                  <span>👤 Герой</span>
+                  <span><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><circle cx="12" cy="8" r="5" /> <path d="M20 21a8 8 0 0 0-16 0" /></svg> Герой</span>
                   <strong id="selected-avatar-label">Дон ▾</strong>
                 </button>
               </div>
-
+            </details>
+            <div class="panel start">
+              <h2><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></svg> Начать игру</h2>
+              <div class="form-group">
+                <label for="player-name">Имя за столом</label>
+                <input id="player-name" type="text" maxlength="20" placeholder="Игрок" />
+              </div>
               <div class="primary-actions">
                 <button id="btn-create-room" class="btn btn-primary btn-lg" type="button">
-                  🔗 Создать комнату
+                  <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M5 12h14" /> <path d="M12 5v14" /></svg> Создать комнату
                 </button>
                 <button id="btn-play-bot" class="btn btn-gold btn-lg" type="button">
-                  🤖 Играть с Ботом
+                  <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></svg> Играть с ботом
                 </button>
               </div>
 
-              <div class="divider"><span>есть код от друга?</span></div>
+              <div class="divider"><span>или по коду</span></div>
 
               <div class="join-code-row">
-                <input id="join-code-input" type="text" maxlength="6" placeholder="Код комнаты (напр. K7M2P)" />
+                <input id="join-code-input" type="text" maxlength="6" aria-label="Код комнаты" placeholder="Код комнаты" />
                 <button id="btn-join-code" class="btn btn-success" type="button">Войти</button>
               </div>
             </div>
@@ -212,13 +207,13 @@
             <!-- Right Panel: Quick Top Preview -->
             <div class="panel">
               <div class="panel-header-row">
-                <h2>🏆 Топ игроков</h2>
-                <span id="db-mode-badge" class="badge">☁️ Supabase</span>
+                <h2><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /> <path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /> <path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /> <path d="M4 22h16" /> <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /> <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg> Топ игроков</h2>
+                <span id="db-mode-badge" class="badge">Рейтинг</span>
               </div>
               <div class="leaderboard-tabs leaderboard-tabs-3">
-                <button id="mini-tab-bura" class="tab-btn active" type="button">🃏 Бура</button>
-                <button id="mini-tab-azi" class="tab-btn" type="button">🔥 Ази</button>
-                <button id="mini-tab-durak" class="tab-btn" type="button">🤡 Дурак</button>
+                <button id="mini-tab-bura" class="tab-btn active" type="button">Бура</button>
+                <button id="mini-tab-azi" class="tab-btn" type="button">Ази</button>
+                <button id="mini-tab-durak" class="tab-btn" type="button">Дурак</button>
               </div>
               <div id="mini-leaderboard-list" class="leaderboard-list">
                 <div class="empty-state">Загрузка рейтинга…</div>
@@ -235,7 +230,7 @@
               <button id="btn-refresh-open-rooms" class="btn btn-ghost btn-sm" type="button">↻ Обновить</button>
             </div>
             <div id="open-rooms-list" class="leaderboard-list" style="max-height: 460px;">
-              <div class="empty-state">Открытых столов пока нет. Создайте свой во вкладке «🃏 Играть»!</div>
+              <div class="empty-state">Открытых столов пока нет. Создайте свой во вкладке «Играть»!</div>
             </div>
           </div>
         </div>
@@ -319,9 +314,9 @@
     <section id="game-screen" class="screen">
       <header class="game-topbar">
         <div class="topbar-left">
-          <button id="btn-leave-room" class="btn btn-ghost btn-sm" type="button">← В лобби</button>
+          <button id="btn-leave-room" aria-label="В лобби" class="btn btn-ghost btn-sm" type="button">← В лобби</button>
           <button id="btn-copy-invite" class="room-pill" type="button" title="Скопировать ссылку или код">
-            Стол: <strong id="room-code-display">-----</strong> 📋
+            Стол <strong id="room-code-display">-----</strong>
           </button>
           <span id="mode-pill" class="badge">Бура • 1×1</span>
         </div>
@@ -344,10 +339,11 @@
         </div>
 
         <div class="topbar-right">
-          <button id="btn-beat-style" class="btn btn-ghost btn-sm" type="button" title="Сменить вид отбоя">🃏 Сверху</button>
-          <button id="btn-music" class="btn btn-ghost btn-sm" type="button" title="Фоновая музыка">🎵</button>
-          <button id="btn-sound" class="btn btn-ghost btn-sm" type="button" title="Звуки карт">🔊</button>
-          <button id="btn-rules-game" class="btn btn-ghost btn-sm" type="button">Правила</button>
+          <button id="btn-beat-style" class="btn btn-ghost btn-sm" type="button" title="Сменить вид отбоя">Сверху</button>
+          <button id="btn-scene" class="btn btn-ghost btn-sm" title="Выбрать стол" aria-label="Выбрать стол" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM2 17l6-6 4 4 4-4 6 6"/><circle cx="15" cy="8" r="1"/></svg></button>
+          <button id="btn-music" aria-label="Музыка" class="btn btn-ghost btn-sm" type="button" title="Фоновая музыка">🎵</button>
+          <button id="btn-sound" aria-label="Звук" class="btn btn-ghost btn-sm" type="button" title="Звуки карт">🔊</button>
+          <button id="btn-rules-game" aria-label="Правила" class="btn btn-ghost btn-sm" type="button">Правила</button>
         </div>
       </header>
 
@@ -370,7 +366,7 @@
               </div>
               <div id="waiting-players-list" class="waiting-players-list"></div>
               <button id="btn-start-with-bots" class="btn btn-success btn-sm hidden" type="button" style="margin-top: 12px; width: 100%;">
-                ▶ Начать сейчас (пустые места займут Боты)
+                ▶ Начать с ботами
               </button>
             </div>
           </div>
@@ -399,11 +395,11 @@
               <div class="trick-area">
                 <div id="dealer-banner" class="dealer-banner hidden">🎩 Дилер раздаёт карты…</div>
                 <div class="status-timer-wrap">
-                  <div id="status-banner" class="status-banner">Подготовка раздачи…</div>
+                  <div id="status-banner" role="status" class="status-banner">Подготовка раздачи…</div>
                 </div>
                 <div id="table-cards" class="table-cards"></div>
                 <div id="discard-drop-zone" class="discard-drop-zone hidden">
-                  🙈 Перетащи сюда, чтобы скинуть втёмную
+                  Перетащите сюда для сброса
                 </div>
                 <div id="trick-outcome" class="trick-outcome hidden"></div>
               </div>
@@ -426,7 +422,7 @@
               <!-- Durak buttons -->
               <button id="btn-durak-transfer" class="btn btn-gold hidden" type="button">↪ Перевести</button>
               <button id="btn-durak-bito" class="btn btn-success hidden" type="button">✓ Бито</button>
-              <button id="btn-durak-take" class="btn btn-danger hidden" type="button">📥 Взять карты</button>
+              <button id="btn-durak-take" class="btn btn-danger hidden" type="button">Взять карты</button>
               <!-- Azi bidding buttons (Hits 3 -> 5..200) -->
               <button id="btn-azi-call" class="btn btn-success hidden" type="button">✓ Играю (5 ударов)</button>
               <div id="azi-raise-box" class="azi-raise-box hidden">
@@ -487,6 +483,7 @@
       <!-- Round / Match Summary Modal -->
       <div id="summary-modal" class="modal-backdrop hidden">
         <div class="modal-card summary-card">
+          <div id="summary-hero" class="char-avatar"></div>
           <div id="summary-badge" class="summary-badge">Партия завершена</div>
           <h2 id="summary-title">Победа!</h2>
           <p id="summary-message" class="summary-message"></p>
@@ -561,23 +558,10 @@
     <div id="tables-modal" class="modal-backdrop hidden">
       <div class="modal-card decks-modal-card">
         <div class="modal-header">
-          <h2>🪑 Выберите тему стола</h2>
+          <h2>Выберите стол</h2>
           <button id="btn-close-tables" class="btn btn-ghost btn-sm" type="button">✕</button>
         </div>
-        <div class="deck-picker">
-          <button class="table-theme-option active" data-table-theme="emerald" type="button">
-            <div class="table-swatch swatch-emerald">♠</div>
-            <span>Изумруд</span>
-          </button>
-          <button class="table-theme-option" data-table-theme="ruby" type="button">
-            <div class="table-swatch swatch-ruby">♥</div>
-            <span>Рубин</span>
-          </button>
-          <button class="table-theme-option" data-table-theme="neon" type="button">
-            <div class="table-swatch swatch-neon">⚡</div>
-            <span>Неон</span>
-          </button>
-        </div>
+        <div id="scene-picker" class="scene-picker"></div>
       </div>
     </div>
 
@@ -585,7 +569,7 @@
     <div id="avatars-modal" class="modal-backdrop hidden">
       <div class="modal-card decks-modal-card">
         <div class="modal-header">
-          <h2>👤 Выберите своего персонажа</h2>
+          <h2>Выберите героя</h2>
           <button id="btn-close-avatars" class="btn btn-ghost btn-sm" type="button">✕</button>
         </div>
         <div id="avatar-picker-grid" class="avatar-picker-grid"></div>
@@ -647,6 +631,7 @@
   <script src="./engine-browser.js"></script>
   <script src="./azi-engine.js"></script>
   <script src="./durak-engine.js"></script>
+  <script src="./motion.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

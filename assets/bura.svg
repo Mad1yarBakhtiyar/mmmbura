@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 200">
+<defs>
+<linearGradient id="paper" x2=".75" y2="1"><stop stop-color="white"/><stop offset=".48" stop-color="#fffaff"/><stop offset="1" stop-color="#c79aff"/></linearGradient>
+<linearGradient id="paint" x2=".25" y2="1"><stop stop-color="#5f31c6"/><stop offset=".85" stop-color="#191337"/></linearGradient>
+<filter id="shadow" x="-50%" width="200%" y="-50%" height="200%"><feDropShadow dx="-4" dy="7" stdDeviation="6" flood-color="#0a031e" flood-opacity=".52"/></filter>
+<path id="star" d="M0-12Q1-1 10 0Q1 1 0 12Q-1 1-10 0Q-1-1 0-12" fill="white"/>
+</defs>
+<g fill="none" stroke="#c79aff" opacity=".3"><circle cx="156" cy="141" r="87"/><circle cx="156" cy="141" r="102"/><circle cx="156" cy="141" r="119"/><circle cx="156" cy="141" r="139"/></g>
+<g transform="rotate(-24 143 206) translate(88 55)" filter="url(#shadow)">
+<rect width="111" height="162" y="4" rx="11" fill="#5f31c6"/>
+<rect width="111" height="162" rx="11" fill="url(#paper)" stroke="white" stroke-width="2"/>
+<g fill="#e82554"><text x="16" y="26" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="23">Q</text>
+<path transform="translate(16 37) scale(.19)" d="M0-36L28 0 0 36-28 0Z"/>
+<path transform="translate(56 85) scale(.99)" d="M0-36L28 0 0 36-28 0Z"/>
+<path transform="translate(96 143) scale(.19)" d="M0-36L28 0 0 36-28 0Z"/></g>
+<path d="M1 100L110 32V48L1 116Z" fill="white" opacity=".13"/></g>
+<g transform="rotate(-3 143 206) translate(88 35)" filter="url(#shadow)">
+<rect width="111" height="162" y="4" rx="11" fill="#5f31c6"/>
+<rect width="111" height="162" rx="11" fill="url(#paper)" stroke="white" stroke-width="2"/>
+<g fill="#e82554"><text x="16" y="26" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="23">K</text>
+<path transform="translate(16 37) scale(.19)" d="M0 33C-10 22-35 6-35-11C-35-34-10-39 0-21C10-39 35-34 35-11C35 6 10 22 0 33Z"/>
+<path transform="translate(56 85) scale(.99)" d="M0 33C-10 22-35 6-35-11C-35-34-10-39 0-21C10-39 35-34 35-11C35 6 10 22 0 33Z"/>
+<path transform="translate(96 143) scale(.19)" d="M0 33C-10 22-35 6-35-11C-35-34-10-39 0-21C10-39 35-34 35-11C35 6 10 22 0 33Z"/></g>
+<path d="M1 100L110 32V48L1 116Z" fill="white" opacity=".13"/></g>
+<g transform="rotate(18 143 206) translate(88 28)" filter="url(#shadow)">
+<rect width="111" height="162" y="4" rx="11" fill="#5f31c6"/>
+<rect width="111" height="162" rx="11" fill="url(#paper)" stroke="white" stroke-width="2"/>
+<g fill="url(#paint)"><text x="16" y="26" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="23">A</text>
+<path transform="translate(16 37) scale(.19)" d="M0-36C-10-20-34-10-34 8C-34 25-15 31-4 16Q-5 26-15 34H15Q5 26 4 16C15 31 34 25 34 8C34-10 10-20 0-36Z"/>
+<path transform="translate(56 85) scale(.99)" d="M0-36C-10-20-34-10-34 8C-34 25-15 31-4 16Q-5 26-15 34H15Q5 26 4 16C15 31 34 25 34 8C34-10 10-20 0-36Z"/>
+<path transform="translate(96 143) scale(.19)" d="M0-36C-10-20-34-10-34 8C-34 25-15 31-4 16Q-5 26-15 34H15Q5 26 4 16C15 31 34 25 34 8C34-10 10-20 0-36Z"/></g>
+<path d="M1 100L110 32V48L1 116Z" fill="white" opacity=".13"/></g>
+<use href="#star" transform="translate(35 59) scale(1)"/><use href="#star" transform="translate(90 14) scale(0.6)"/><use href="#star" transform="translate(241 32) scale(0.7)"/><use href="#star" transform="translate(216 136) scale(1.2)"/><use href="#star" transform="translate(19 149) scale(0.45)"/><use href="#star" transform="translate(45 39) scale(0.28)"/><use href="#star" transform="translate(229 151) scale(0.36)"/></svg>
