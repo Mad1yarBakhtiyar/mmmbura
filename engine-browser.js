@@ -184,6 +184,7 @@
         trickWinnerTeam: null,
         trickPoints: 0,
         lastPlaySeq: 0,
+        isBuraAttack: false,
       };
     }
 
@@ -370,14 +371,42 @@
       this.phase = 'attack';
     }
 
+    canDeclareBura(seatIdx) {
+      const player = this.players[seatIdx];
+      if (!player) return false;
+      if (this.phase !== 'attack' && this.phase !== 'defend') return false;
+      if (this.phase === 'defend' && this.table.isBuraAttack) return false;
+      if (this.table.plays.some((p) => p.seatIdx === seatIdx)) return false;
+      return hasBura(player.hand, this.trumpSuit, this.options.handSize);
+    }
+
     declareBura(seatIdx) {
-      if (this.phase !== 'attack' || seatIdx !== this.turnSeatIdx) {
-        throw new Error('Объявить Буру можно только на своём ходе');
+      if (this.phase !== 'attack' && this.phase !== 'defend') {
+        throw new Error('Сейчас нельзя объявить Буру');
+      }
+      if (this.phase === 'defend' && this.table.isBuraAttack) {
+        throw new Error('Бура уже объявлена в этой взятке');
+      }
+      if (this.table.plays.some((p) => p.seatIdx === seatIdx)) {
+        throw new Error('Вы уже походили в этой взятке');
       }
       const hand = this.players[seatIdx].hand;
       if (!hasBura(hand, this.trumpSuit, this.options.handSize)) {
         throw new Error('Для Буры все карты на руках должны быть одной масти');
       }
+
+      // If another player already started a non-Bura trick, return their table cards to hands
+      // so the player with Bura immediately interrupts and attacks out of turn.
+      if (this.phase === 'defend' && this.table.plays.length > 0) {
+        for (const play of this.table.plays) {
+          this.players[play.seatIdx].hand.push(...play.cards);
+        }
+        this.table = this.createEmptyTable();
+        this.phase = 'attack';
+      }
+
+      this.leaderIdx = seatIdx;
+      this.turnSeatIdx = seatIdx;
 
       // Throw all same-suit Bura cards onto the table & show Bura meme — game continues!
       const allSameSuit = hand.every((c) => c.suit === hand[0].suit);
@@ -387,7 +416,9 @@
 
       this.buraEventSeq += 1;
       this.buraEventBy = this.players[seatIdx].name;
-      return this.attack(seatIdx, buraCards.map((c) => c.id));
+      const table = this.attack(seatIdx, buraCards.map((c) => c.id));
+      this.table.isBuraAttack = true;
+      return table;
     }
 
     declareWinOver60(seatIdx) {
@@ -497,10 +528,7 @@
           name: me.name,
           hand: me.hand,
           score: this.options.showScore || revealAll ? myTeamScore : null,
-          canDeclareBura:
-            this.phase === 'attack' &&
-            this.turnSeatIdx === viewerIdx &&
-            hasBura(me.hand, this.trumpSuit, this.options.handSize),
+          canDeclareBura: this.canDeclareBura(viewerIdx),
           canDeclareThirtyOne:
             this.phase === 'attack' &&
             this.turnSeatIdx === viewerIdx &&
@@ -551,8 +579,11 @@
     const hand = bot.hand;
     const trumpSuit = game.trumpSuit;
 
+    if (game.canDeclareBura(botSeatIdx)) {
+      return { action: 'declare_bura' };
+    }
+
     if (game.phase === 'attack' && game.turnSeatIdx === botSeatIdx) {
-      if (hasBura(hand, trumpSuit, game.options.handSize)) return { action: 'declare_bura' };
       if (cardsPoints(myTeam.tricks) > 60) return { action: 'declare_win_60' };
 
       const minHand = Math.min(...game.players.map((p) => p.hand.length));

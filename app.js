@@ -649,7 +649,7 @@
       return;
     }
 
-    const turnKey = `${gameState.roundNumber}_${gameState.phase}_${gameState.turnSeatIdx}_${gameState.table.lastPlaySeq}`;
+    const turnKey = `${gameState.roundNumber}_${gameState.phase}_${gameState.turnSeatIdx}_${gameState.table.lastPlaySeq}_${gameState.buraEventSeq || 0}`;
     if (turnKey !== lastTurnKey) {
       lastTurnKey = turnKey;
       const totalSec = gameState.options?.turnTimeoutSec || 20;
@@ -1134,13 +1134,30 @@
       : (g.phase === 'attack' || g.phase === 'defend');
     if (!isPlayablePhase) return;
 
-    const activePlayer = g.players[g.turnSeatIdx];
-    if (!activePlayer || !activePlayer.isBot) return;
+    let botSeatToAct = null;
+    if (activeGameType !== 'azi' && activeGameType !== 'durak' && typeof g.canDeclareBura === 'function') {
+      for (let offset = 0; offset < g.playerCount; offset++) {
+        const idx = (g.turnSeatIdx + offset) % g.playerCount;
+        if (g.players[idx]?.isBot && g.canDeclareBura(idx)) {
+          botSeatToAct = idx;
+          break;
+        }
+      }
+    }
 
+    if (botSeatToAct === null) {
+      const activePlayer = g.players[g.turnSeatIdx];
+      if (!activePlayer || !activePlayer.isBot) return;
+      botSeatToAct = g.turnSeatIdx;
+    }
+
+    const scheduledSeat = botSeatToAct;
     botTimer = setTimeout(() => {
       botTimer = null;
       if (!localGame) return;
-      const seatIdx = localGame.turnSeatIdx;
+      const isBuraGame = activeGameType !== 'azi' && activeGameType !== 'durak';
+      const canOutOfTurnBura = isBuraGame && typeof localGame.canDeclareBura === 'function' && localGame.canDeclareBura(scheduledSeat);
+      const seatIdx = canOutOfTurnBura ? scheduledSeat : localGame.turnSeatIdx;
       if (!localGame.players[seatIdx]?.isBot) return;
       try {
         if (activeGameType === 'azi') {
@@ -2017,6 +2034,9 @@
     btnDiscard.classList.toggle('hidden', !isDefend);
     btnDeclare31.classList.toggle('hidden', !gameState.me.canDeclareThirtyOne);
     btnDeclareBura.classList.toggle('hidden', !gameState.me.canDeclareBura);
+    if (gameState.me.canDeclareBura) {
+      btnDeclareBura.textContent = gameState.isMyTurn ? '🔥 БУРА!' : '🔥 БУРА! (вне очереди)';
+    }
     btnDurakTransfer.classList.add('hidden');
     btnDurakBito.classList.add('hidden');
     btnDurakTake.classList.add('hidden');
@@ -2404,13 +2424,17 @@
 
     const animateDeal = gameState.dealSeq > lastDealSeq && gameState.phase !== 'waiting';
     if (animateDeal) { lastDealSeq = gameState.dealSeq; playDealSound(isAzi ? 3 : isDurak ? 5 : gameState.options.handSize); }
-    const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq;
+    const buraTriggered = !isAzi && !isDurak && gameState.buraEventSeq > lastBuraEventSeq;
+    const animateThrow = gameState.table.lastPlaySeq > lastPlaySeq || buraTriggered;
     lastPlaySeq = gameState.table.lastPlaySeq;
     if (animateThrow) playThrowSound();
 
     // Trigger BURA MEME (IMG_3555.PNG) for EVERYONE when someone drops Bura!
-    if (!isAzi && !isDurak && gameState.buraEventSeq > lastBuraEventSeq) {
+    if (buraTriggered) {
       lastBuraEventSeq = gameState.buraEventSeq;
+      selectedCardIds = [];
+      dragAttackCards = [];
+      dragBeatMap.clear();
       showMemeOverlay('bura', `🔥 ${gameState.buraEventBy || 'Игрок'} КИНУЛ БУРУ!`);
     }
 

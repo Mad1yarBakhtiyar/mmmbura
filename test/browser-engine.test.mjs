@@ -263,3 +263,85 @@ dgTk.bito(2); // Right neighbor confirms
 assert.equal(dgTk.phase, 'bout_end');
 assert.equal(dgTk.table.defenderTook, true);
 console.log('✅ Подкид вдогонку и подтверждение от обоих соседей при «Беру»: OK');
+
+// 7. Out-of-turn Bura in 2v2 (during attack phase when another player has the turn)
+const gBura2v2 = new BuraGame({ mode: '2v2', handSize: 4, targetWins: 3 });
+for (let i = 0; i < 4; i++) gBura2v2.setPlayer(i, { id: `p${i}`, name: `Игрок ${i + 1}`, isBot: i === 2 });
+gBura2v2.startRound(0); // Player 0's turn to attack
+gBura2v2.trumpSuit = 'spades';
+gBura2v2.players[0].hand = [
+  { id: '6_hearts', rank: '6', suit: 'hearts' },
+  { id: '7_clubs', rank: '7', suit: 'clubs' },
+  { id: '8_diamonds', rank: '8', suit: 'diamonds' },
+  { id: '9_spades', rank: '9', suit: 'spades' },
+];
+gBura2v2.players[1].hand = [
+  { id: '7_hearts', rank: '7', suit: 'hearts' },
+  { id: '8_clubs', rank: '8', suit: 'clubs' },
+  { id: '9_diamonds', rank: '9', suit: 'diamonds' },
+  { id: '10_spades', rank: '10', suit: 'spades' },
+];
+gBura2v2.players[2].hand = [
+  { id: '6_clubs', rank: '6', suit: 'clubs' },
+  { id: '9_clubs', rank: '9', suit: 'clubs' },
+  { id: '10_clubs', rank: '10', suit: 'clubs' },
+  { id: 'A_clubs', rank: 'A', suit: 'clubs' },
+]; // All same suit -> BURA!
+gBura2v2.players[3].hand = [
+  { id: '8_hearts', rank: '8', suit: 'hearts' },
+  { id: 'J_clubs', rank: 'J', suit: 'clubs' },
+  { id: 'Q_diamonds', rank: 'Q', suit: 'diamonds' },
+  { id: 'K_spades', rank: 'K', suit: 'spades' },
+];
+assert.equal(gBura2v2.turnSeatIdx, 0);
+assert.equal(gBura2v2.getStateForPlayer(2).me.canDeclareBura, true, 'Игрок 2 должен мочь кинуть Буру без очереди в 2v2');
+assert.equal(chooseBotAction(gBura2v2, 2)?.action, 'declare_bura', 'Бот с Бурой должен кидать Буру вне очереди');
+gBura2v2.declareBura(2);
+assert.equal(gBura2v2.phase, 'defend');
+assert.equal(gBura2v2.leaderIdx, 2);
+assert.equal(gBura2v2.turnSeatIdx, 3, 'После Буры игрока 2 очередь переходит к игроку 3');
+assert.equal(gBura2v2.table.attackCount, 4);
+assert.equal(gBura2v2.table.isBuraAttack, true);
+assert.equal(gBura2v2.players[2].hand.length, 0);
+console.log('✅ Бура без очереди в 2v2 (фаза атаки + бот): OK');
+
+// 8. Out-of-turn Bura in ffa4 interrupting an already-started non-Bura trick (cards returned cleanly)
+const gBuraFfa = new BuraGame({ mode: 'ffa4', handSize: 4, targetWins: 3 });
+for (let i = 0; i < 4; i++) gBuraFfa.setPlayer(i, { id: `f${i}`, name: `Игрок ${i + 1}` });
+gBuraFfa.startRound(0);
+gBuraFfa.trumpSuit = 'spades';
+gBuraFfa.players[0].hand = [
+  { id: '6_hearts', rank: '6', suit: 'hearts' },
+  { id: '7_clubs', rank: '7', suit: 'clubs' },
+  { id: '8_diamonds', rank: '8', suit: 'diamonds' },
+  { id: '9_spades', rank: '9', suit: 'spades' },
+];
+gBuraFfa.players[1].hand = [
+  { id: '7_hearts', rank: '7', suit: 'hearts' },
+  { id: '8_clubs', rank: '8', suit: 'clubs' },
+  { id: '9_diamonds', rank: '9', suit: 'diamonds' },
+  { id: '10_spades', rank: '10', suit: 'spades' },
+];
+gBuraFfa.players[2].hand = [
+  { id: '6_diamonds', rank: '6', suit: 'diamonds' },
+  { id: '7_diamonds', rank: '7', suit: 'diamonds' },
+  { id: 'J_diamonds', rank: 'J', suit: 'diamonds' },
+  { id: 'Q_diamonds', rank: 'Q', suit: 'diamonds' },
+]; // Player 2 also has Bura
+gBuraFfa.players[3].hand = [
+  { id: '9_hearts', rank: '9', suit: 'hearts' },
+  { id: '10_hearts', rank: '10', suit: 'hearts' },
+  { id: 'J_hearts', rank: 'J', suit: 'hearts' },
+  { id: 'A_hearts', rank: 'A', suit: 'hearts' },
+]; // Player 3 has Bura
+gBuraFfa.attack(0, ['6_hearts']); // Player 0 attacks before Player 3 clicks Bura
+assert.equal(gBuraFfa.phase, 'defend');
+assert.equal(gBuraFfa.players[0].hand.length, 3);
+assert.equal(gBuraFfa.getStateForPlayer(3).me.canDeclareBura, true, 'Игрок 3 может перебить Бурой без очереди в ffa4');
+gBuraFfa.declareBura(3);
+assert.equal(gBuraFfa.players[0].hand.length, 4, 'Карта Игрока 0 должна вернуться в руку при перехвате Бурой');
+assert.equal(gBuraFfa.players[3].hand.length, 0);
+assert.equal(gBuraFfa.turnSeatIdx, 0, 'После Буры игрока 3 очередь защиты переходит к игроку 0');
+assert.equal(gBuraFfa.table.attackCount, 4);
+assert.equal(gBuraFfa.getStateForPlayer(2).me.canDeclareBura, false, 'Вторая Бура не должна отменять уже брошенную Буру');
+console.log('✅ Бура без очереди в 4 сам за себя (перехват начатого хода + защита от отмены Буры): OK');
